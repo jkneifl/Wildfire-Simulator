@@ -4,7 +4,7 @@ import numpy as np
 
 from wildfire import actions as A
 from wildfire.render import palette as P
-from wildfire.render.topdown import gap_px, render
+from wildfire.render.topdown import draw_agent, gap_px, render
 from wildfire.state import WATER
 
 from .conftest import flat_state
@@ -44,6 +44,64 @@ def test_outside_world_is_rock_and_grid(small):
     big = render(s, (0, 0, 2, 2), cfg, ppc=17)  # gap 2: one pixel on each side
     gap_rows = (big == P.GROUND).all(-1).all(1)
     assert gap_rows.tolist() == [True] + [False] * 15 + [True, True] + [False] * 15 + [True]
+
+
+def _ink(img):
+    return (img == P.INK).all(-1)
+
+
+def test_agent_marker_default_off(small):
+    s = flat_state(small, agent=(30, 30), facing=1)
+    s.fire[29:31, 29:31] = 5
+    a = render(s, (20, 20, 20, 20), small)
+    assert np.array_equal(a, render(s, (20, 20, 20, 20), small, agent=False))
+    b = render(s, (20, 20, 20, 20), small, agent=True)
+    ppc = small.pixels_per_cell
+    diff = (a != b).any(-1)
+    ys, xs = np.nonzero(diff)
+    assert diff.any() and ys.min() >= 9 * ppc and ys.max() < 12 * ppc
+    assert xs.min() >= 9 * ppc and xs.max() < 12 * ppc
+
+
+def test_agent_marker_facings():
+    for ppc in (4, 12):
+        base = np.full((5 * ppc, 5 * ppc, 3), 77, np.uint8)
+        imgs = [draw_agent(base, 12, 22, f, (10, 20, 5, 5), ppc) for f in range(4)]
+        for i in range(4):
+            for j in range(i):
+                assert not np.array_equal(imgs[i], imgs[j])
+        c = 2.5 * ppc  # centre of cell (2, 2) of the window, in pixels
+        for f, img in enumerate(imgs):
+            assert (img != base).any(-1)[: 4 * ppc, : 4 * ppc].sum() == (img != base).any(-1).sum()
+            assert _ink(img)[int(c), int(c)]  # filled at the centre
+            ys, xs = np.nonzero(_ink(img))
+            v = (ys + 0.5 - c) * A.DY[f] + (xs + 0.5 - c) * A.DX[f]
+            assert v.max() > 0.5 * ppc  # the line leaves the cell towards the facing
+            assert v.max() > 2 * -v.min()  # and only on that side
+            ring = (img == P.GROUND).all(-1)
+            ys, xs = np.nonzero(ring)
+            assert ring.any() and ((ys + 0.5 - c) * A.DY[f] + (xs + 0.5 - c) * A.DX[f]).min() < 0
+
+
+def test_agent_marker_clipping():
+    ppc = 4
+    base = np.full((8 * ppc, 8 * ppc, 3), 77, np.uint8)
+    win = (0, 0, 8, 8)
+    for ay, ax in ((-3, 4), (4, 11), (20, 20), (-2, -2)):  # outside: nothing drawn
+        for f in range(4):
+            assert np.array_equal(draw_agent(base, ay, ax, f, win, ppc), base)
+    # agent just outside, tip reaches in: only the tip's pixels appear, at the border
+    img = draw_agent(base, -1, 3, 2, win, ppc)
+    ys, xs = np.nonzero((img != base).any(-1))
+    assert len(ys) and ys.max() == 0
+    # agent on the corner cell: the visible part matches a render of a larger window
+    big = np.full((10 * ppc, 10 * ppc, 3), 77, np.uint8)
+    for f in range(4):
+        full = draw_agent(big, 0, 0, f, (-1, -1, 10, 10), ppc)[ppc:, ppc:][: 8 * ppc, : 8 * ppc]
+        assert np.array_equal(draw_agent(base, 0, 0, f, win, ppc), full)
+    # no wraparound: marker at the bottom-right corner leaves the top-left untouched
+    img = draw_agent(base, 7, 7, 1, win, ppc)
+    assert np.array_equal(img[: 6 * ppc, : 6 * ppc], base[: 6 * ppc, : 6 * ppc])
 
 
 def test_palette_matches_style_table():

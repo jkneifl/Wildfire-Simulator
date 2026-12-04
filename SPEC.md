@@ -127,6 +127,7 @@ The renderer is a pure NumPy function `render(state, window, params) -> uint8 im
 - Fire flicker uses the counter-based RNG (`FLICKER` purpose), so frames are reproducible.
 - Night: multiply RGB by `0.35 + 0.65 * L_t`, except burning cells, which stay bright. Fires should be clearly visible at night.
 - Optional grid lines.
+- Optional agent marker (`render(..., agent=True)`, `draw_agent`): the game's marker (INK disc with GROUND outline and a line towards the facing) scaled to the pixels per cell, not dimmed at night. Off by default.
 
 ## 6. Interactive game
 
