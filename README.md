@@ -87,7 +87,7 @@ Every push to `main` deploys it to GitHub Pages: https://jkneifl.github.io/Wildf
 | `actions.py` | action ids, `apply_action` (step 1 of the update) |
 | `dynamics.py` | pure `step(state, action, cfg)`, `light(t, D)`, spread-weight hook |
 | `observe.py` | window crop, observation buckets, `observe`, `privileged` |
-| `render/palette.py`, `render/topdown.py` | palette; pure NumPy `render(state, window, cfg)` |
+| `render/palette.py`, `render/topdown.py` | palette; pure NumPy `render(state, window, cfg)`, optional agent marker (`agent=True`, `draw_agent`) |
 | `tiles.py` | tile indices, `tiles_in_window`, `extract_tile`, `TileTracker` |
 | `env.py` | `WildfireEnv`, `VecWildfire`, `fork` |
 | `record.py` | `Recorder`, `replay`, `EpisodeDataset` |

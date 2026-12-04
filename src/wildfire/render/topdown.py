@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from .. import rng
+from ..actions import DX, DY
 from ..config import Config
 from ..dynamics import light
 from ..observe import grid
@@ -92,6 +93,38 @@ def upscale(c: np.ndarray, ppc: int, grid_lines: bool = False) -> np.ndarray:
     return img
 
 
+def draw_agent(
+    img: np.ndarray, ay: int, ax: int, facing: int, window: tuple[int, int, int, int], ppc: int
+) -> np.ndarray:
+    """Copy of ``img`` (the render of ``window``) with the agent marker at world cell (ay, ax).
+
+    Same marker as the game (``app/play.py``): an INK disc of radius ``0.45 ppc`` with a GROUND
+    outline and an INK line from the cell centre to ``1.6 r`` towards ``facing`` (0 N, 1 E,
+    2 S, 3 W). Line width ``max(1, ppc / 6)``, outline ``max(1, width / 2)`` pixels. Unlike the
+    game there is no 3 px minimum radius (a screen-size rule), so the marker scales with
+    ``ppc``. Pixels are set from their centres; only the part inside the window is drawn.
+    Not dimmed at night.
+    """
+    out = img.copy()
+    r, lw = 0.45 * ppc, max(1.0, ppc / 6)
+    ol, reach = max(1.0, lw / 2), 1.6 * r
+    cy, cx = (ay - window[0] + 0.5) * ppc, (ax - window[1] + 0.5) * ppc
+    dy, dx = int(DY[facing]), int(DX[facing])
+    m = reach + lw
+    H, W = img.shape[:2]
+    ys = slice(int(np.clip(np.floor(cy - m), 0, H)), int(np.clip(np.ceil(cy + m), 0, H)))
+    xs = slice(int(np.clip(np.floor(cx - m), 0, W)), int(np.clip(np.ceil(cx + m), 0, W)))
+    py = np.arange(ys.start, ys.stop)[:, None] + 0.5 - cy
+    px = np.arange(xs.start, xs.stop)[None, :] + 0.5 - cx
+    d = np.hypot(py, px)
+    u = np.clip(py * dy + px * dx, 0, reach)  # projection onto the segment
+    sub = out[ys, xs]
+    sub[d <= r] = P.GROUND
+    sub[d <= r - ol] = P.INK
+    sub[np.hypot(py - u * dy, px - u * dx) <= lw / 2] = P.INK
+    return out
+
+
 def render(
     s: WorldState,
     window: tuple[int, int, int, int],
@@ -99,10 +132,12 @@ def render(
     ppc: int | None = None,
     grid_lines: bool | None = None,
     t: float | None = None,
+    agent: bool = False,
 ) -> np.ndarray:
     """uint8 image ``(h * ppc, w * ppc, 3)`` of ``window = (y0, x0, h, w)``.
 
     ``t`` defaults to the integer step (dataset frames); the game passes an interpolated one.
+    ``agent=True`` draws the agent marker (:func:`draw_agent`) at the state's position.
     """
     y0, x0, h, w = window
     g = grid(s, y0, x0, h, w, cfg)
@@ -115,4 +150,7 @@ def render(
         flame_phase(seed, y0, x0, h, w),
     )
     ppc = cfg.pixels_per_cell if ppc is None else ppc
-    return upscale(c, ppc, cfg.render_grid if grid_lines is None else grid_lines)
+    img = upscale(c, ppc, cfg.render_grid if grid_lines is None else grid_lines)
+    if agent:
+        img = draw_agent(img, int(s.ay), int(s.ax), int(s.facing), window, ppc)
+    return img
