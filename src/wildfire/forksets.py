@@ -22,8 +22,8 @@ import numpy as np
 from .dynamics import step
 from .env import fork_streams
 from .metrics import energy_distance, obs_stats
-from .observe import grid
-from .record import EpisodeDataset, _initial, load_config, snapshot_path
+from .observe import CHANNELS, grid
+from .record import EpisodeDataset, _initial, load_actions, load_config, snapshot_path
 from .rng import Purpose, uniform
 from .state import WorldState, stack
 from .tiles import absences, visibility
@@ -35,7 +35,7 @@ def state_at(ep_dir: str | Path, tau: int) -> WorldState:
     """Full state at episode step ``tau``: nearest earlier snapshot, then recorded actions."""
     ep_dir = Path(ep_dir)
     cfg, meta = load_config(ep_dir)
-    actions = np.load(ep_dir / "actions.npy")
+    actions = load_actions(ep_dir)
     snaps = EpisodeDataset(ep_dir).snapshot_steps(0)
     start = max([k for k in snaps if k <= tau], default=None)
     s = (
@@ -61,23 +61,23 @@ def build(
     """Run the futures and return (and optionally save as ``.npz`` + ``.json``) the fork set."""
     ep_dir = Path(ep_dir)
     cfg, meta = load_config(ep_dir)
-    actions = np.load(ep_dir / "actions.npy")
+    actions = load_actions(ep_dir)
     dts = tuple(sorted(dts))
     if tau + dts[-1] > len(actions):
         raise ValueError(
             f"tau + max dt = {tau + dts[-1]} exceeds the {len(actions)} recorded steps"
         )
     s = state_at(ep_dir, tau)
-    world_file = ep_dir / "world" / f"step_{tau:06d}.npz"
-    if world_file.exists():  # consistency with the recording
+    ds = EpisodeDataset(ep_dir)
+    if tau in ds.world_steps(0):  # consistency with the recording
         h, w = s.shape
-        if not np.array_equal(grid(s, 0, 0, h, w, cfg), np.load(world_file)["grid"]):
+        if not np.array_equal(grid(s, 0, 0, h, w, cfg), ds.world(0, tau)):
             raise AssertionError(f"replayed state at {tau} differs from the recorded world grid")
     streams = fork_streams(s, n)
     b = stack([s] * n)
     b.stream = streams.copy()
     T = tile
-    tile_obs = np.zeros((n, len(dts), len(tiles), T, T, 6), np.uint8)
+    tile_obs = np.zeros((n, len(dts), len(tiles), T, T, len(CHANNELS)), np.uint8)
     worlds = {}
     agent = []
     checkpoints = {dt: j for j, dt in enumerate(dts)}
@@ -97,8 +97,8 @@ def build(
                     worlds.setdefault(k, []).append(grid(si, 0, 0, h, w, cfg))
     tile_tau = np.stack([grid(s, ty * T, tx * T, T, T, cfg) for ty, tx in tiles])
     fs = {
-        "tile_obs": tile_obs,  # (n, n_dts, n_tiles, T, T, 6)
-        "tile_tau": tile_tau,  # (n_tiles, T, T, 6): the frozen baseline
+        "tile_obs": tile_obs,  # (n, n_dts, n_tiles, T, T, 5)
+        "tile_tau": tile_tau,  # (n_tiles, T, T, 5): the frozen baseline
         "dts": np.array(dts),
         "tiles": np.array(tiles, np.int64).reshape(-1, 2),
         "streams": streams,
@@ -174,8 +174,8 @@ def frozen_distance(fs: dict, cfg) -> np.ndarray:
 
 def resample_baseline(world_grids, phases, phase, tile: int, n: int, cfg, tol=0.05, seed=0):
     """'Resample without memory': ``n`` random tiles from world grids recorded at a similar
-    day phase (``|phase - p| <= tol``, circular). ``world_grids`` is a list of ``(H, W, 6)``
-    grids with matching ``phases``. Returns ``(n, T, T, 6)``."""
+    day phase (``|phase - p| <= tol``, circular). ``world_grids`` is a list of ``(H, W, 5)``
+    grids with matching ``phases``. Returns ``(n, T, T, 5)``."""
     phases = np.asarray(phases)
     d = np.abs((phases - phase + 0.5) % 1 - 0.5)
     pool = np.flatnonzero(d <= tol)

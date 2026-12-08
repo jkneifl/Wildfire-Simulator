@@ -3,7 +3,7 @@ import pytest
 
 from wildfire import Config, WildfireEnv
 from wildfire import actions as A
-from wildfire.policies import POLICIES, bump_action, make_policy, random_action
+from wildfire.policies import POLICIES, Player, bump_action, make_policy, random_action
 
 from .conftest import flat_state
 
@@ -71,7 +71,7 @@ def test_random_action():
 
 def test_bump_action(small):
     r = small.window // 2
-    grid = np.zeros((small.window, small.window, 6), np.uint8)  # all ground
+    grid = np.zeros((small.window, small.window, 5), np.uint8)  # all ground
     obs = {"grid": grid}
     assert all(bump_action(0, t, 1.0, obs, small) is None for t in range(100))  # no obstacle
     grid[r, r + 1, 0] = 1  # water to the east
@@ -82,3 +82,18 @@ def test_bump_action(small):
     # independent of random_action's draw at the same seed and step
     both = [random_action(0, t, 0.3) is not None and a is not None for t, a in enumerate(taken)]
     assert abs(np.mean(both) - 0.09) < 0.015
+
+
+def test_player_ignites_only_dry_vegetation():
+    """Grid channels (terrain, veg, fire, wet, ash): the ignite intent skips wet cells only."""
+    cfg = Config()
+    r = cfg.window // 2
+    acts = {}
+    for wet, ash in [(3, 0), (0, 3)]:
+        p = Player(cfg, 0)
+        g = np.zeros((cfg.window, cfg.window, 5), np.uint8)
+        g[r - 1, r] = [0, 3, 0, wet, ash]  # the cell ahead (facing north): veg 3, not burning
+        p.intent, p.until, p.ignited_at, p.p_pause = "ignite", 10**9, None, 0.0
+        info = {"step": 0, "pos": (r, r), "last_seen": np.zeros((4, 4))}
+        acts[wet, ash] = p.act({"grid": g, "agent": {"facing": 0}}, info)
+    assert acts[3, 0] != A.IGNITE and acts[0, 3] == A.IGNITE

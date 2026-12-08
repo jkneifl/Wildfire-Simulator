@@ -15,7 +15,7 @@ import numpy as np
 from wildfire import Config
 from wildfire.dynamics import step
 from wildfire.env import fork_streams
-from wildfire.observe import grid
+from wildfire.observe import CHANNELS, grid
 from wildfire.state import stack
 from wildfire.terrain import initial_state
 
@@ -51,7 +51,7 @@ for _ in range(8):
         s = step(s, 0, cfg)
     sizes.append(npz_bytes(grid=grid(s, 0, 0, H, W, cfg)))
 out["world_snapshot_bytes"] = {"min": min(sizes), "mean": float(np.mean(sizes)), "max": max(sizes)}
-out["world_snapshot_raw_bytes"] = H * W * 6
+out["world_snapshot_raw_bytes"] = H * W * len(CHANNELS)
 
 # timing of one full-world observable grid
 t0 = time.perf_counter()

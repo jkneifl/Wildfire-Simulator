@@ -14,7 +14,7 @@ from .. import actions as A
 from ..config import Config
 from ..dynamics import light, step
 from ..metrics import global_stats
-from ..observe import agent_window, crop, grid
+from ..observe import CHANNELS, agent_window, crop, grid
 from ..render import palette as P
 from ..render.topdown import colors, upscale
 from ..state import WorldState
@@ -74,7 +74,7 @@ class Game:
     def set_state(self, s: WorldState) -> None:
         self.state = s
         self.pending, self.held = None, []  # no key action carries over into a new world
-        self.memory = np.zeros((*s.shape, 6), np.uint8)
+        self.memory = np.zeros((*s.shape, len(CHANNELS)), np.uint8)
         self.seen = np.zeros(s.shape, bool)
         self.heat = None
         self.remember()
@@ -255,7 +255,8 @@ class Game:
             inside = (yy + y0 >= wy) & (yy + y0 < wy + wh) & (xx + x0 >= wx) & (xx + x0 < wx + ww)
             outside = np.broadcast_to(np.array(P.FOG, np.float64), c.shape)
             if self.overlay:
-                mem = np.stack([crop(self.memory[..., i], y0, x0, h, w) for i in range(6)], -1)
+                planes = range(len(CHANNELS))
+                mem = np.stack([crop(self.memory[..., i], y0, x0, h, w) for i in planes], -1)
                 m = colors(mem, L).astype(np.float64)
                 m = np.repeat((m @ LUMA)[..., None], 3, axis=-1)  # grayscale
                 m = m + MEMORY_DIM * (np.array(P.GROUND) - m)  # dimmed towards the background
@@ -362,9 +363,9 @@ class Game:
         return [
             f"x={x} y={y}  {names[int(s.terrain[y, x])]}",
             f"veg {int(s.veg[y, x])}",
-            f"fire {int(s.fire[y, x])}  (bucket {g[3]})",
-            f"ash_age {int(s.ash_age[y, x])}  (bucket {g[5]})",
-            f"wet {int(s.wet[y, x])}  (bucket {g[4]})",
+            f"fire {int(s.fire[y, x])}  (bucket {g[2]})",
+            f"ash_age {int(s.ash_age[y, x])}  (bucket {g[4]})",
+            f"wet {int(s.wet[y, x])}  (bucket {g[3]})",
             f"last seen: {'yes' if self.seen[y, x] else 'never'}",
         ]
 

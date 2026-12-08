@@ -180,20 +180,20 @@
   const $ = (id) => document.getElementById(id);
 
   const g = {
-    seed: 0, state: null, memory: new Uint8Array(N * 6), seen: new Uint8Array(N),
+    seed: 0, state: null, memory: new Uint8Array(N * 5), seen: new Uint8Array(N),
     speed: 2, paused: false, god: false, overlay: false, minimap: true, inspector: false,
     zoom: CANVAS / W, cam: [W / 2, H / 2], held: [], pending: null, acc: 0, last: 0,
     heat: null, forking: false, hover: null, stepTimes: [],
   };
 
   // ---- simulation --------------------------------------------------------------------
-  const obs = new Uint8Array(6);
+  const obs = new Uint8Array(5);
   function remember() {
     const s = g.state;
     for (let y = Math.max(s.ay - R, 0); y <= Math.min(s.ay + R, H - 1); y++)
       for (let x = Math.max(s.ax - R, 0); x <= Math.min(s.ax + R, W - 1); x++) {
         WF.cellObs(s, y, x, cfg, obs);
-        g.memory.set(obs, (y * W + x) * 6);
+        g.memory.set(obs, (y * W + x) * 5);
         g.seen[y * W + x] = 1;
       }
   }
@@ -402,7 +402,7 @@ self.onmessage = (e) => {
     if (off.width !== w || off.height !== h) { off.width = w; off.height = h; }
     const img = octx.createImageData(w, h), d = img.data;
     const L = WF.light(s.t, cfg.day_length);
-    const mem = new Uint8Array(6);
+    const mem = new Uint8Array(5);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const y = y0 + j, x = x0 + i, p = (j * w + i) * 4;
       const inWorld = y >= 0 && y < H && x >= 0 && x < W, k = inWorld ? y * W + x : 0;
@@ -415,7 +415,7 @@ self.onmessage = (e) => {
           for (let c = 0; c < 3; c++) col[c] += q * (PAL.ink[c] - col[c]);
         }
       } else if (g.overlay && inWorld && g.seen[k]) {
-        for (let c = 0; c < 6; c++) mem[c] = g.memory[k * 6 + c];
+        for (let c = 0; c < 5; c++) mem[c] = g.memory[k * 5 + c];
         WF.color(mem, L, col);
         const luma = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]; // grayscale memory
         for (let c = 0; c < 3; c++) col[c] = luma + MEMORY_DIM * (PAL.ground[c] - luma);
@@ -496,7 +496,7 @@ self.onmessage = (e) => {
         if (x < 0 || x >= W || y < 0 || y >= H) txt = `x=${x} y=${y}\noutside the world (rock)`;
         else {
           const i = y * W + x; WF.cellObs(s, y, x, cfg, obs);
-          txt = `x=${x} y=${y}  ${["ground", "water", "rock"][s.terrain[i]]}\nveg      ${s.veg[i]}\nfire     ${s.fire[i]}   (bucket ${obs[3]})\nash_age  ${s.ash[i]}   (bucket ${obs[5]})\nwet      ${s.wet[i]}   (bucket ${obs[4]})\nseen     ${g.seen[i] ? "yes" : "never"}`
+          txt = `x=${x} y=${y}  ${["ground", "water", "rock"][s.terrain[i]]}\nveg      ${s.veg[i]}\nfire     ${s.fire[i]}   (bucket ${obs[2]})\nash_age  ${s.ash[i]}   (bucket ${obs[4]})\nwet      ${s.wet[i]}   (bucket ${obs[3]})\nseen     ${g.seen[i] ? "yes" : "never"}`
             + (g.heat ? `\nburns in ${Math.round(g.heat[i] * 16)} / 16 futures` : "");
         }
       }

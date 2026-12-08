@@ -332,7 +332,7 @@ class Player(RandomWalk):
                 r = self.cfg.window // 2
                 f = int(obs["agent"]["facing"])
                 ahead = g[r + A.DY[f], r + A.DX[f]]
-                if ahead[1] > 0 and ahead[2] == 0 and ahead[4] < 2:
+                if ahead[1] > 0 and ahead[2] == 0 and ahead[3] < 2:  # dry veg
                     self.ignited_at = t
                     self.until = t + 1 + self.watch_steps
                     self.remember(x, y, t)

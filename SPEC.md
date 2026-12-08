@@ -112,7 +112,7 @@ The agent can walk through burning cells (no health in v1).
 
 `observe(state) -> dict` returns only observable information:
 
-- `grid`: uint8 array `(V, V, C)` with channels `[terrain, veg, burning, fire_bucket, wet_bucket, ash_bucket]`;
+- `grid`: uint8 array `(V, V, C)` with channels `[terrain, veg, fire_bucket, wet_bucket, ash_bucket]` (observation format 2; format 1 had a `burning` flag at index 2);
 - `rgb`: uint8 image of the window from the renderer (section 5), `P` pixels per cell (default 4);
 - `light`: float, the light level $L_t$ (it is visible in the image anyway);
 - `agent`: facing direction.

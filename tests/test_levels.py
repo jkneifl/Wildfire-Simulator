@@ -3,9 +3,12 @@ import pytest
 
 from wildfire.dynamics import run
 from wildfire.levels import (
+    N_CODES,
     N_FEATURES,
     clipmap,
+    decode,
     details,
+    encode,
     from_one_hot,
     level_origin,
     one_hot,
@@ -21,6 +24,25 @@ def world(small):
     cfg = small.replace(p_lightning=1e-3)
     s = run(initial_state(cfg, 2), [0] * 200, cfg)
     return grid(s, 0, 0, cfg.height, cfg.width, cfg)
+
+
+def test_cell_code_round_trip(world):
+    codes = np.arange(N_CODES)
+    assert N_CODES == 960 and np.array_equal(encode(decode(codes)), codes)
+    assert decode(codes).max(0).tolist() == [2, 4, 3, 3, 3]
+    c = encode(world)
+    assert c.dtype == np.uint16 and c.shape == world.shape[:2]
+    g = world.astype(np.int64)
+    expect = g[..., 0] * 320 + g[..., 1] * 64 + g[..., 2] * 16 + g[..., 3] * 4 + g[..., 4]
+    assert np.array_equal(c, expect) and np.array_equal(decode(c), world)
+    bad = world.copy()
+    bad[0, 0, 1] = 5
+    with pytest.raises(ValueError, match="veg"):
+        encode(bad)
+    with pytest.raises(ValueError, match="code"):
+        decode([N_CODES])
+    with pytest.raises(ValueError, match="channels"):
+        encode(np.zeros((2, 6), np.uint8))  # a format-1 grid
 
 
 def test_one_hot_round_trip(world):
@@ -44,7 +66,7 @@ def test_restrict_prolong_details(world):
 def test_clipmap_levels(world):
     center = (40, 21)
     levels = clipmap(world, center, n=8, levels=3)
-    padded = np.zeros((192, 192, 6), np.uint8)  # world surrounded by rock
+    padded = np.zeros((192, 192, 5), np.uint8)  # world surrounded by rock
     padded[..., 0] = 2
     padded[64:128, 64:128] = world
     direct = one_hot(padded)

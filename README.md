@@ -21,7 +21,7 @@ uv run python -m wildfire.cli replay data/test/ep_0000
 from wildfire import Config, WildfireEnv, VecWildfire
 
 env = WildfireEnv(Config.from_yaml("configs/default.yaml"))
-obs, info = env.reset(seed=0)  # obs: grid (V, V, 6), rgb, light, agent{facing}
+obs, info = env.reset(seed=0)  # obs: grid (V, V, 5), rgb, light, agent{facing}
 obs, reward, terminated, truncated, info = env.step(action)
 state = env.get_state()  # privileged WorldState (copy)
 env.set_state(state)
@@ -216,16 +216,16 @@ numbers are in `docs/evaluation/evaluation.json`. Plots:
 ## Data pipeline for out-of-sight world models
 
 Training and evaluation data for a world model whose memory of unobserved places must keep
-evolving. The pipeline stores everything at full cell resolution and derives coarser levels,
-tiles, revisits and training pairs at load time.
+evolving. The pipeline stores everything at full cell resolution; coarser levels, tiles,
+revisits and training pairs are derived at load time by the consumer.
 
 **Recording products** (`Recorder(products=Products(...))`, `generate --products all`). These
 are written incrementally and checked by `replay` with array equality.
 
 | file | content |
 |---|---|
-| `near/chunk_XXXX.npz` | observable crop `(2r+1, 2r+1, 6)` around the agent, every step (r = 32) |
-| `world/step_XXXXXX.npz` | full-world observable grid `(H, W, 6)` every `world_every` steps (1) |
+| `near/chunk_XXXX.npz` | observable crop `(2r+1, 2r+1, 5)` around the agent, every step (r = 32) |
+| `world/step_XXXXXX.npz` | full-world observable grid `(H, W, 5)` every `world_every` steps (1) |
 | `globals.npy` | per step `t`, day phase, light (observable) + global stats (privileged probes) |
 | `events.npz` | every new ignition `(step, y, x, cause, nbrs)`: cause agent / lightning / spread |
 
@@ -238,20 +238,20 @@ uv run python -m wildfire.cli rerecord recordings/ep_* --products all --out data
 uv run python -m wildfire.cli forks data/test/ep_* --n 32 --out data/test_forks
 ```
 
-**Samplers** (`wildfire.datasets`, NumPy only). Each `sample(i)` returns
-`{input, target, probe, meta}` and is a pure function of the sampler seed and `i`.
-- `DynamicsSampler`: levels around the agent at `t` plus actions and clock → the same regions
-  at `t + dt`.
-- `ReentrySampler`: tile at `τ`, its ring at `t` (with the tile itself masked), clocks and `Δt`
-  → tile at `t`. Gaps come from real absences (`source="revisits"`) or are synthetic and
-  log-uniform.
-- `RefinementSampler`: details removed by coarsening at `τ` plus the coarse tile at `t` →
-  details at `t`.
-- `TripleSampler`: `τ`, `τ + Δ`, `τ + 2Δ`, for self-consistency.
+**Observation format 2.** `observe.grid` has five channels `(terrain, veg, fire_bucket,
+wet_bucket, ash_bucket)`; format 1 had a sixth, `burning` (always `fire_bucket > 0`), at
+index 2. `meta.json` records `obs_format`; grids of format-1 episodes are converted when read
+through `EpisodeDataset` and checked by `replay`, so old recordings need no re-simulation.
+
+**Cell code.** `levels.encode` maps a grid `(..., 5)` to one uint16 code per cell,
+`terrain * 320 + veg * 64 + fire * 16 + wet * 4 + ash` (`N_CODES = 960`, mixed radix over
+`levels.CATEGORIES`); `levels.decode` inverts it and `levels.one_hot` gives the per-channel
+indicators.
 
 Level-of-detail utilities are in `wildfire.levels`: one-hot categories, block-mean
 restriction `R`, piecewise-constant prolongation `P` with `R P = I`, details with `R d = 0`,
-and clipmaps snapped to each level's grid.
+and clipmaps snapped to each level's grid. (The training samplers of `wildfire.datasets` were
+removed: each sample decompressed a whole world grid and no consumer used them.)
 
 **Reference sets** (`wildfire.forksets`, `forks` command). `n` futures of the full state at `τ`
 are rebuilt by replay and run with the recorded actions. They store the observable state of
@@ -278,7 +278,6 @@ M-series Mac. The calibration regime holds at 512² (`docs/calibration/medium`, 
 | generate, all products | 33.8 s for 4 episodes on 4 workers; each worker ran 1200 burn-in + 500 recorded steps |
 | disk per 500-step episode, all products | 70.6 MB |
 | replay with all products checked | 500 steps in 6.0 s, all equal |
-| sample time | dynamics (n = 32, L = 3) 17.9 ms; re-entry 2.9–3.8 ms; refinement 4.1 ms; triples 4.8 ms |
 | completed real absences (window, tile 16) | 138 in 2000 steps (167, 129 and 165 in the other rows of the table below) |
 | one fork set (32 futures × 256 steps, 7 tiles) | 45.5 s |
 
@@ -317,12 +316,6 @@ at 200, 0.04 at 250 and −0.41 at 500. This comes from one pilot of 4 short epi
 dataset-level estimate.
 
 **Known limitations** (from the verification pass):
-- **`world_every > 1`.**
-  - Real revisits need exit and re-entry on world-grid steps, so most of them are dropped.
-  - `DynamicsSampler` takes every level from `world/` and does not use the near crop, so its
-    `dt` must be a multiple of `world_every`.
-
-  Both are fine with the default `world_every = 1`.
 - **Energy distances.** The split-half floor (16 vs 16), the frozen distance (32 vs 1) and
   the resample distance (32 vs 32) are V-statistics with different sample-size bias. Use them
   to compare trends, not as exact equals.
@@ -363,7 +356,7 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
 - **Batches.** The same `step` handles `(H, W)` and `(n, H, W)`; scalars are int64 arrays with
   the batch shape. Terrain is replicated per world.
 - **Renderer uses only observable channels.** Colours come from `observe.grid` (terrain, veg,
-  burning, fire/wet/ash buckets), so `obs["rgb"]` carries no more state than `obs["grid"]`.
+  fire/wet/ash buckets), so `obs["rgb"]` carries no more state than `obs["grid"]`.
   **No per-cell texture (on request):** a cell's colour depends only on its observable
   channels and the global light level, never on the seed, the stream, the position or time
   within a step. Vegetation has one colour per growth stage and water one colour.
@@ -430,11 +423,8 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
   heat map (magenta = burns in all futures) stays until K is pressed again or the world is
   reset or loaded.
 - **Training data.**
-  - **Model state vs observation.** Samplers may use the ground-truth observable state of
-    cells the agent does not see. That state is the model's own state (teacher forcing), not
-    an observation. `seen` masks mark what the agent actually saw.
-  - **Privileged data.** Exact timers, global statistics and event causes appear only under
-    `probe`, never in a sample's input or target.
+  - **Privileged data.** Exact timers, global statistics and event causes (`globals.npy`
+    probe columns, `events.npz`) are for analysis only, never model inputs.
   - **Burn-in.** Datasets start after a 1200-step burn-in, since episodes starting at the
     initial world mostly show the start-up transient.
   - **Revisits at load time.** Exits and re-entries are derived at load time from `agent.npy`
