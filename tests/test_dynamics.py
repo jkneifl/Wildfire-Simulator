@@ -193,9 +193,9 @@ def test_drying(small):
     assert (step(s, 0, cfg).wet == 0).all()
 
 
-def test_facing_tank_and_refill(small):
-    cfg = small.replace(p_lightning=0.0, tank=3, beta=0.0)
-    s = flat_state(cfg, veg=2, facing=0, tank=3)
+def test_facing_spray_and_blocked_moves(small):
+    cfg = small.replace(p_lightning=0.0, beta=0.0)
+    s = flat_state(cfg, veg=2, facing=0)
     y, x = int(s.ay), int(s.ax)
     s = step(s, A.MOVE_W, cfg)  # moves west, faces west
     assert (int(s.ax), int(s.ay), int(s.facing)) == (x - 1, y, 3)
@@ -203,26 +203,17 @@ def test_facing_tank_and_refill(small):
     assert s.fire[y, x - 2] > 0 and s.fire.sum() == s.fire[y, x - 2]
     s = step(s, A.SPRAY, cfg)
     assert s.fire.max() == 0 and s.wet[y, x - 2] > 250 and s.wet[y, x] == 0
-    assert int(s.tank) == 2
-    s = run(s, [A.SPRAY, A.SPRAY], cfg)
-    assert int(s.tank) == 0
     s.wet[:] = 0
-    s = step(s, A.SPRAY, cfg)  # empty tank: nothing happens
-    assert s.wet.max() == 0 and int(s.tank) == 0
+    s = run(s, [A.SPRAY] * 50, cfg)  # spraying is unlimited
+    assert s.wet[y, x - 2] > 250
 
-    # moves blocked by water and rock; refill next to water
+    # moves blocked by water and rock
     s.terrain[y, x - 2] = WATER
     s = step(s, A.MOVE_W, cfg)
-    assert int(s.ax) == x - 1 and int(s.tank) == cfg.tank
+    assert int(s.ax) == x - 1
     s.terrain[y - 1, x - 1] = ROCK
     s = step(s, A.MOVE_N, cfg)
     assert (int(s.ax), int(s.ay), int(s.facing)) == (x - 1, y, 0)
-
-
-def test_infinite_water(small):
-    cfg = small.replace(infinite_water=True, tank=1)
-    s = run(flat_state(cfg, tank=1), [A.SPRAY] * 5, cfg)
-    assert int(s.tank) == 1 and s.wet.max() > 0
 
 
 def test_world_edge_is_rock(small):

@@ -15,7 +15,7 @@ import numpy as np
 GROUND, WATER, ROCK = 0, 1, 2
 
 LAYERS = ("terrain", "veg", "fire", "ash_age", "wet")
-SCALARS = ("t", "seed", "stream", "ax", "ay", "facing", "tank")
+SCALARS = ("t", "seed", "stream", "ax", "ay", "facing")
 DTYPES = {
     "terrain": np.uint8,
     "veg": np.uint8,
@@ -38,7 +38,6 @@ class WorldState:
     ax: np.ndarray  # agent x
     ay: np.ndarray  # agent y
     facing: np.ndarray  # 0 N, 1 E, 2 S, 3 W
-    tank: np.ndarray
 
     @property
     def batched(self) -> bool:

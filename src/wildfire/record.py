@@ -50,7 +50,7 @@ def git_hash() -> str:
 
 
 def _agent_row(s: WorldState) -> list[int]:
-    return [int(s.ax), int(s.ay), int(s.facing), int(s.tank)]
+    return [int(s.ax), int(s.ay), int(s.facing)]
 
 
 def snapshot_path(ep_dir: Path, i: int) -> Path:
@@ -211,7 +211,9 @@ class ReplayMismatch(AssertionError):
 
 def load_config(ep_dir: str | Path) -> tuple[Config, dict]:
     meta = json.loads((Path(ep_dir) / "meta.json").read_text())
-    return Config.from_dict(meta["config"]), meta
+    # episodes recorded before the water tank was removed still carry its keys
+    cfg = {k: v for k, v in meta["config"].items() if k not in ("tank", "infinite_water")}
+    return Config.from_dict(cfg), meta
 
 
 def _initial(ep_dir: Path, cfg: Config, meta: dict) -> WorldState:

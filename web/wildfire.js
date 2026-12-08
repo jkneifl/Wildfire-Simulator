@@ -87,7 +87,7 @@ const WF = (() => {
     height: 256, width: 256, day_length: 240, start_hour: 6.0, water_frac: 0.08, rock_frac: 0.04,
     v_max: 4, beta: 0.1, m_night: 0.5, wet_block: 128, burn_base: 3, burn_per_veg: 2,
     p_lightning: 1e-6, p_grow: 0.01, p_seed: 0.002, regrow_delay: 120, dry_rate: 2.0,
-    tank: 20, infinite_water: false, window: 33, pixels_per_cell: 4, tile: 16, snapshot_every: 50,
+    window: 33, pixels_per_cell: 4, tile: 16, snapshot_every: 50,
   };
   const pyRound = (v) => { // Python round(): half to even
     const f = Math.floor(v), d = v - f;
@@ -221,7 +221,7 @@ const WF = (() => {
       H: cfg.height, W: cfg.width, terrain, veg,
       fire: new Uint8Array(n), ash: new Uint16Array(n), wet: new Uint8Array(n),
       t: startStep(cfg), seed: BigInt(seed), stream: BigInt(stream),
-      ax, ay, facing: 2, tank: cfg.tank,
+      ax, ay, facing: 2,
     };
   }
 
@@ -246,21 +246,13 @@ const WF = (() => {
       const i = ty * W + tx;
       if (s.veg[i] > 0 && fire[i] === 0 && wet[i] < cfg.wet_block) fire[i] = cfg.burn_base + cfg.burn_per_veg * s.veg[i];
     }
-    let tank = s.tank;
-    if (a === A.WATER && (cfg.infinite_water || s.tank > 0)) {
+    if (a === A.WATER) {
       for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
         const by = ty + oy, bx = tx + ox;
         if (by >= 0 && by < H && bx >= 0 && bx < W) { fire[by * W + bx] = 0; wet[by * W + bx] = 255; }
       }
-      if (!cfg.infinite_water) tank -= 1;
     }
-    let near = false;
-    for (let d = 0; d < 4; d++) {
-      const ny = ay + DY[d], nx = ax + DX[d];
-      if (ny >= 0 && ny < H && nx >= 0 && nx < W && s.terrain[ny * W + nx] === WATER) near = true;
-    }
-    if (near || cfg.infinite_water) tank = cfg.tank;
-    return { ...s, fire, wet, ax, ay, facing, tank };
+    return { ...s, fire, wet, ax, ay, facing };
   }
 
   // ---- dynamics (dynamics.py) -----------------------------------------------------------

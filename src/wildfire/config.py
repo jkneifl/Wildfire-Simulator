@@ -31,8 +31,6 @@ class Config:
     regrow_delay: int = 120
     dry_rate: float = 2.0
     # agent
-    tank: int = 20
-    infinite_water: bool = False
     # observation and rendering
     window: int = 33
     pixels_per_cell: int = 4

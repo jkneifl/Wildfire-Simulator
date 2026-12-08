@@ -61,7 +61,7 @@ def _spaces(cfg: Config, rgb: bool):
     obs = {
         "grid": spaces.Box(0, 255, (V, V, len(CHANNELS)), np.uint8),
         "light": spaces.Box(0.0, 1.0, (), np.float64),
-        "agent": spaces.Dict({"facing": spaces.Discrete(4), "tank": spaces.Discrete(cfg.tank + 1)}),
+        "agent": spaces.Dict({"facing": spaces.Discrete(4)}),
     }
     if rgb:
         obs["rgb"] = spaces.Box(0, 255, (px, px, 3), np.uint8)
@@ -154,7 +154,6 @@ class VecWildfire:
             "light": np.array([o["light"] for o in obs]),
             "agent": {
                 "facing": np.array([o["agent"]["facing"] for o in obs]),
-                "tank": np.array([o["agent"]["tank"] for o in obs]),
             },
         }
         if self.rgb:

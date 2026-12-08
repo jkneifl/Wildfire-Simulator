@@ -3,7 +3,7 @@
 A fork set takes the full ``WorldState`` of a recorded episode at step ``tau`` (rebuilt by
 replay from the nearest state snapshot), runs ``n`` futures that differ only in their stream
 id with the episode's **recorded actions** from ``tau`` on (the agent's later behaviour is part
-of the conditioning; moves and refills depend only on terrain, so the agent trajectory is the
+of the conditioning; moves depend only on terrain, so the agent trajectory is the
 same in every future), and stores the observable state of selected tiles at nested
 checkpoints ``tau + dt``. Nested checkpoints along the same futures also give the
 revisit-schedule comparison (one jump vs two).

@@ -137,5 +137,4 @@ def initial_state(cfg: Config, seed: int, stream: int = 0) -> WorldState:
         ax=i64(ax),
         ay=i64(ay),
         facing=i64(2),
-        tank=i64(cfg.tank),
     )

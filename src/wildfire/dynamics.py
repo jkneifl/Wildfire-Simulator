@@ -148,7 +148,6 @@ def step(state: WorldState, action, cfg: Config) -> WorldState:
         ax=s.ax,
         ay=s.ay,
         facing=s.facing,
-        tank=s.tank,
     )
     return _unbatched(out) if single else out
 

@@ -7,7 +7,7 @@ from wildfire import Config, VecWildfire, WildfireEnv
 from wildfire import actions as A
 from wildfire.cli import main as cli_main
 from wildfire.observe import CHANNELS, observe, privileged
-from wildfire.record import EpisodeDataset, Recorder, ReplayMismatch, replay
+from wildfire.record import EpisodeDataset, Recorder, ReplayMismatch, load_config, replay
 from wildfire.rng import Purpose, uniform
 from wildfire.state import WorldState, equal
 from wildfire.tiles import TileTracker, extract_tile, tile_cells, tile_of, tiles_in_window
@@ -27,7 +27,7 @@ def test_observation_is_observable_only(small):
     assert set(obs) == {"grid", "rgb", "light", "agent"}
     assert obs["grid"].shape == (V, V, len(CHANNELS)) and obs["grid"].dtype == np.uint8
     assert obs["rgb"].shape == (V * small.pixels_per_cell, V * small.pixels_per_cell, 3)
-    assert set(obs["agent"]) == {"facing", "tank"}
+    assert set(obs["agent"]) == {"facing"}
     # buckets only: values stay within 0..3 for fire, wet and ash channels
     assert obs["grid"][..., 3:].max() <= 3
     # info carries no world layers or rng ids
@@ -142,7 +142,10 @@ def test_replay_2000_steps(small, tmp_path):
     assert meta["seed"] == 7 and meta["from_reset"] and meta["policy"] == "test"
     ep = EpisodeDataset(tmp_path)[0]
     assert ep["actions"].shape == (2000,) and ep["actions"].dtype == np.int8
-    assert ep["agent"].shape == (2001, 4)
+    assert ep["agent"].shape == (2001, 3)  # x, y, facing
+    meta["config"].update(tank=20, infinite_water=False)  # recorded before the tank was removed
+    (d / "meta.json").write_text(json.dumps(meta))
+    assert load_config(d)[0] == cfg
     assert ep["obs_grid"].shape == (2001, cfg.window, cfg.window, len(CHANNELS))
     assert ep["tiles_seen"].shape == (2, 4, 4)
 

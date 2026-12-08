@@ -21,7 +21,7 @@ uv run python -m wildfire.cli replay data/test/ep_0000
 from wildfire import Config, WildfireEnv, VecWildfire
 
 env = WildfireEnv(Config.from_yaml("configs/default.yaml"))
-obs, info = env.reset(seed=0)  # obs: grid (V, V, 6), rgb, light, agent{facing, tank}
+obs, info = env.reset(seed=0)  # obs: grid (V, V, 6), rgb, light, agent{facing}
 obs, reward, terminated, truncated, info = env.step(action)
 state = env.get_state()  # privileged WorldState (copy)
 env.set_state(state)
@@ -46,7 +46,7 @@ simulation core (RNG, terrain, actions, step, observation buckets, colours) and
 pause/step/speed, reset, save/load in browser storage, fork preview in Web Workers, touch
 controls). F2 recording is Python-only. The port is checked bit for bit against the Python
 package by `tests/test_web_parity.py`, which runs `web/parity.js` under Node. Covered: 64 × 64
-with high lightning (600 steps), 40 × 70 with day length 50 and tank 3 (400 steps), and the
+with high lightning (600 steps), 40 × 70 with day length 50 (400 steps), and the
 default 256 × 256 (300 steps), with random moves, ignite and water, plus fork stream ids. The
 test is skipped if `node` is not installed. Any change to the Python rules must be mirrored in
 `web/wildfire.js`; the parity test fails otherwise. To run it locally:
@@ -116,7 +116,7 @@ and 522 with `rgb`; `VecWildfire(n=16)` 702 world-steps/s; `fork(16, 100)` 2.2 s
 stay away for a log-uniform `Δt` in 50–2000 steps without bringing it back into view, return;
 `policy_log` in `meta.json` lists `{tile, leave_step, return_step, dt}`), `firestarter`
 (random walk, ignites with probability 0.02 per step), `firefighter` (waters the nearest
-visible fire, refills at the nearest visible water). All randomness uses purpose `POLICY`
+visible fire). All randomness uses purpose `POLICY`
 with the policy's seed. `generate --epsilon ε` replaces the policy's action by a uniformly
 random one with probability ε per step (`policies.random_action`), so the data also contains
 actions without effect: blocked moves, water without fire in reach, ignite on bare ground.
@@ -259,7 +259,7 @@ the selected tiles at nested checkpoints (8 … 2048 steps). Baselines: frozen t
 phase-matched resampling, and the split-half noise floor.
 
 **Agent behaviour.** The `player` policy is intent-based: explore, revisit, ignite and watch,
-fight, refill, idle. `scripts/tune_player.py` fits its parameters to recorded human sessions
+fight, idle. `scripts/tune_player.py` fits its parameters to recorded human sessions
 via `metrics.behaviour_stats` and reports each statistic against the human split-half
 noise floor. To record a session, run
 `uv run python -m wildfire.app.play --config configs/medium.yaml --seed 101`, press F2, play
@@ -354,9 +354,8 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
   to 0, so `veg > 0` implies no ash. Otherwise regrown forest would keep counting as ash.
 - **Lightning** follows the spec literally (no wetness condition).
 - **Actions.** A move sets the facing direction even when blocked. Watering works when the
-  target is outside the world (the in-world part of the 3 × 3 block is affected) and costs one
-  unit. The tank refills when one of the four orthogonal neighbours is water, checked after
-  the action, every step. Initial facing is south.
+  target is outside the world (the in-world part of the 3 × 3 block is affected). Water is
+  unlimited (no tank). Initial facing is south.
 - **Batches.** The same `step` handles `(H, W)` and `(n, H, W)`; scalars are int64 arrays with
   the batch shape. Terrain is replicated per world.
 - **Renderer uses only observable channels.** Colours come from `observe.grid` (terrain, veg,

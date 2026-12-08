@@ -35,7 +35,7 @@ Finite world of `H × W` cells (default 256 × 256; headless runs must handle 20
 | `ash_age` | uint16 | steps since the cell burned out, 0 = no ash; saturates | bucketed (0..3) only |
 | `wet` | uint8 | wetness 0..255 | bucketed (0..3) |
 
-Global scalars: step `t`, day length `D`. Agent: position `(x, y)`, facing direction, water tank level.
+Global scalars: step `t`, day length `D`. Agent: position `(x, y)`, facing direction.
 
 Water and rock cells never burn and never grow vegetation.
 
@@ -102,9 +102,7 @@ Discrete actions:
 | 0 | noop | – |
 | 1–4 | move N, E, S, W | move one cell and set facing; blocked by water and rock |
 | 5 | ignite | target = cell in facing direction; ignites if `veg > 0`, not burning and `wet < WET_BLOCK` |
-| 6 | water | target = cell in facing direction; on the 3 × 3 block around it, set `wet = 255` and `fire = 0`; uses one unit of water |
-
-Water tank: capacity `TANK = 20` (config). It refills completely when the agent stands next to a water cell. If the tank is empty, `water` does nothing. Can be disabled in the config (infinite water).
+| 6 | water | target = cell in facing direction; on the 3 × 3 block around it, set `wet = 255` and `fire = 0`; water is unlimited |
 
 The agent can walk through burning cells (no health in v1).
 
@@ -117,7 +115,7 @@ The agent can walk through burning cells (no health in v1).
 - `grid`: uint8 array `(V, V, C)` with channels `[terrain, veg, burning, fire_bucket, wet_bucket, ash_bucket]`;
 - `rgb`: uint8 image of the window from the renderer (section 5), `P` pixels per cell (default 4);
 - `light`: float, the light level $L_t$ (it is visible in the image anyway);
-- `agent`: facing direction and tank level.
+- `agent`: facing direction.
 
 `privileged(state) -> dict` returns the full arrays, exact `fire` and `ash_age`, `t`, `seed`, `stream`. It is used only for ground truth and evaluation.
 
@@ -141,7 +139,7 @@ Frontend in pygame-ce, in `app/play.py`. The simulation runs at a fixed number o
 
 **Last-seen overlay** (G, agent view only): cells outside the window show their last observed state, desaturated. It shows a person playing what the agent last saw.
 
-**HUD**: day number, clock (HH:MM), light bar, step, steps per second, active fires, burned fraction, tank level, seed, paused flag.
+**HUD**: day number, clock (HH:MM), light bar, step, steps per second, active fires, burned fraction, seed, paused flag.
 
 **Controls**
 
@@ -197,7 +195,7 @@ An episode is a directory:
 |---|---|
 | `meta.json` | config, seed, stream, start step, policy name, git hash |
 | `actions.npy` | int8 `(T,)` |
-| `agent.npy` | `(T+1, 4)`: x, y, facing, tank |
+| `agent.npy` | `(T+1, 3)`: x, y, facing |
 | `obs_grid.npy` | uint8 `(T+1, V, V, C)` |
 | `obs_rgb.npy` | uint8 `(T+1, V·P, V·P, 3)`, optional |
 | `tiles_seen.npy` | per-tile first and last seen step |
@@ -215,7 +213,7 @@ In `policies.py`, all deterministic given their own seed:
 - `random_walk`
 - `explore_return`: observes a region, leaves it for a sampled absence `Δt` (log-uniform, default 50–2000 steps), then returns. Logs `(tile, leave_step, return_step)`. This produces revisit data.
 - `firestarter`: random walk that ignites with a small probability.
-- `firefighter`: moves to the nearest visible fire and waters it; refills at water.
+- `firefighter`: moves to the nearest visible fire and waters it.
 
 ## 11. Evaluation utilities
 
@@ -271,7 +269,7 @@ Tests:
 - water and rock never burn or grow;
 - water extinguishes fire and wet cells do not ignite;
 - spread is slower at night than at noon (statistical test with fixed seeds);
-- ignite and water respect facing direction, tank level and refill.
+- ignite and water respect facing direction.
 Performance: ≥ 200 steps/s for 256 × 256 on one CPU core; report the figure for 2048 × 2048.
 
 **M2 Renderer and game.** `render`, `app/play.py`: both views, HUD, all controls except K, last-seen overlay, minimap, cell inspector, save and load. Smooth rendering at 10 steps/s on 256 × 256.
@@ -290,7 +288,7 @@ Performance: ≥ 200 steps/s for 256 × 256 on one CPU core; report the figure f
 
 Defaults are set so that work can start. Confirm with Jonas before changing them:
 
-- water tank with refills at lakes: on;
+- water tank: removed (water is unlimited);
 - the agent may walk through fire;
 - world 256 × 256, window 33 × 33, tile 16 × 16;
 - day length 240 steps;

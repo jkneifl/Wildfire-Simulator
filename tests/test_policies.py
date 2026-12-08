@@ -51,7 +51,7 @@ def test_firestarter_ignites(small):
 
 
 def test_firefighter_puts_out_fire(small):
-    cfg = small.replace(p_lightning=0.0, beta=0.0, infinite_water=True)
+    cfg = small.replace(p_lightning=0.0, beta=0.0)
     s = flat_state(cfg, veg=2)
     s.fire[25:28, 40:43] = 200  # long-burning patch, visible from the centre
     acts, pol, env, _ = _rollout(cfg, "firefighter", 0, 40, state=s)
