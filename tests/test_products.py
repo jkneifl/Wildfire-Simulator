@@ -144,6 +144,6 @@ def test_replay_detects_extra_rows_and_missing_world_grid(small, tmp_path):
 
 
 def test_config_overrides_reject_truncation(small):
-    assert small.with_overrides(["tank=3"])[0].tank == 3
+    assert small.with_overrides(["window=5"])[0].window == 5
     with pytest.raises(ValueError, match="integer"):
-        small.with_overrides(["tank=2.7"])
+        small.with_overrides(["window=2.7"])

@@ -44,7 +44,6 @@
   .clock .day { font-family: var(--display); font-size: 1.1rem; color: var(--muted); }
   .bar { height: 8px; background: var(--ground); border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
   .bar > i { display: block; height: 100%; background: var(--accent); width: 0; }
-  .bar.tank > i { background: var(--water); }
   .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0; }
   .readouts div { display: grid; gap: 2px; min-width: 0; }
   .readouts dt { font-family: var(--display); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
@@ -119,10 +118,6 @@
         <div><dt>Speed</dt><dd id="speed">10 /s</dd></div>
         <div><dt>Light L</dt><dd id="lightv">0.50</dd></div>
       </dl>
-      <div class="clock">
-        <span class="label">Water tank <span id="tankv">20 / 20</span></span>
-        <div class="bar tank"><i id="tank"></i></div>
-      </div>
       <div class="controls">
         <button id="b-view" aria-pressed="false">God view<kbd>Tab</kbd></button>
         <button id="b-overlay" aria-pressed="false">Last seen<kbd>G</kbd></button>
@@ -154,7 +149,7 @@
         <span><i style="background:#6B736F"></i>Rock</span>
       </div>
       <p class="keys"><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> move · <kbd>F</kbd> ignite · <kbd>Space</kbd> water the 3 × 3 cells in front.
-        Standing next to water refills the tank. In god view, scroll to zoom and drag to pan.</p>
+        In god view, scroll to zoom and drag to pan.</p>
     </aside>
   </main>
 
@@ -484,9 +479,6 @@ self.onmessage = (e) => {
     $("veg").textContent = `${(100 * veg / ground).toFixed(1)} %`;
     $("step").textContent = s.t;
     $("speed").textContent = g.paused ? "paused" : `${SPEEDS[g.speed]} /s`;
-    $("tankv").textContent = cfg.infinite_water ? "∞" : `${s.tank} / ${cfg.tank}`;
-    $("tank").style.width = `${(100 * s.tank / cfg.tank).toFixed(0)}%`;
-    $("tankv").classList.toggle("warn", !cfg.infinite_water && s.tank === 0);
     if (g.inspector) {
       const c = g.hover;
       let txt = "Hover a cell on the map.";

@@ -11,7 +11,7 @@ const cfg = { ...WF.DEFAULTS, ...job.config };
 function digest(s) {
   const h = crypto.createHash("sha256");
   for (const a of [s.terrain, s.veg, s.fire, new Uint8Array(s.ash.buffer), s.wet]) h.update(a);
-  h.update(`${s.t},${s.ax},${s.ay},${s.facing},${s.tank}`);
+  h.update(`${s.t},${s.ax},${s.ay},${s.facing}`);
   return h.digest("hex");
 }
 

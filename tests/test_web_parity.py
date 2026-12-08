@@ -24,7 +24,7 @@ def digest(s) -> str:
     h = hashlib.sha256()
     for a in (s.terrain, s.veg, s.fire, s.ash_age.astype("<u2"), s.wet):
         h.update(np.ascontiguousarray(a).tobytes())
-    h.update(f"{int(s.t)},{int(s.ax)},{int(s.ay)},{int(s.facing)},{int(s.tank)}".encode())
+    h.update(f"{int(s.t)},{int(s.ax)},{int(s.ay)},{int(s.facing)}".encode())
     return h.hexdigest()
 
 
@@ -39,7 +39,7 @@ def run_node(job: dict) -> dict:
     "overrides, seed, steps",
     [
         ({"height": 64, "width": 64, "p_lightning": 1e-3}, 3, 600),
-        ({"height": 40, "width": 70, "day_length": 50, "tank": 3}, 11, 400),
+        ({"height": 40, "width": 70, "day_length": 50}, 11, 400),
         ({}, 0, 300),
     ],
 )

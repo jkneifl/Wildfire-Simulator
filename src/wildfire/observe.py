@@ -85,7 +85,7 @@ def observe(s: WorldState, cfg: Config, rgb: bool = True) -> dict:
     obs = {
         "grid": grid(s, *win, cfg),
         "light": float(light(s.t, cfg.day_length)),
-        "agent": {"facing": int(s.facing), "tank": int(s.tank)},
+        "agent": {"facing": int(s.facing)},
     }
     if rgb:
         from .render.topdown import render

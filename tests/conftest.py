@@ -13,7 +13,6 @@ def flat_state(
     stream: int = 0,
     agent=(None, None),
     facing: int = 2,
-    tank: int | None = None,
 ) -> WorldState:
     """All-ground world with uniform vegetation; agent in the centre by default."""
     h, w = cfg.height, cfg.width
@@ -31,7 +30,6 @@ def flat_state(
         ax=i64(w // 2 if ax is None else ax),
         ay=i64(h // 2 if ay is None else ay),
         facing=i64(facing),
-        tank=i64(cfg.tank if tank is None else tank),
     )
 
 

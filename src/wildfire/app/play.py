@@ -305,7 +305,6 @@ class Game:
         t, D = int(s.t), cfg.day_length
         minutes = round((t % D) / D * 24 * 60)
         st = global_stats(s)
-        tank = "inf" if cfg.infinite_water else f"{int(s.tank)}/{cfg.tank}"
         lines = [
             f"Day {t // D + 1}   {minutes // 60:02d}:{minutes % 60:02d}",
             "",  # light bar
@@ -313,7 +312,6 @@ class Game:
             f"speed {SPEEDS[self.speed]} steps/s  (actual {len(self.step_times)})",
             f"active fires {st['active_fires']}",
             f"burned {100 * st['burned_frac']:.1f} %   veg {100 * st['veg_density']:.1f} %",
-            f"tank {tank}",
             f"seed {self.seed}  stream {int(s.stream)}",
             f"view {'god' if self.god else 'agent'}   overlay {'on' if self.overlay else 'off'}",
         ]
@@ -377,7 +375,7 @@ class Game:
         """HUD colours: accent for the clock and headings, fire for warnings, muted for help."""
         if i == 0 or line.startswith("--"):
             return P.ACCENT
-        warn = line.startswith(("PAUSED", "REC")) or line == f"tank 0/{self.cfg.tank}"
+        warn = line.startswith(("PAUSED", "REC"))
         if warn or (line.startswith("active fires") and not line.endswith(" 0")):
             return P.FIRE
         if i >= len(self.hud_lines()) - 5:

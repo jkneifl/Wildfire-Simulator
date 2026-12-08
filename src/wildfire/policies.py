@@ -93,7 +93,7 @@ class Firestarter(RandomWalk):
 
 
 class Firefighter(RandomWalk):
-    """Waters the nearest visible fire; refills at the nearest visible water."""
+    """Waters the nearest visible fire."""
 
     name = "firefighter"
 
@@ -106,11 +106,7 @@ class Firefighter(RandomWalk):
         return int(ys[i] - r), int(xs[i] - r)
 
     def act(self, obs: dict, info: dict) -> int:
-        g = obs["grid"]
-        if obs["agent"]["tank"] == 0 and not self.cfg.infinite_water:
-            w = self.nearest(g[..., 0] == 1)
-            return RandomWalk.act(self, obs, info) if w is None else self.toward(obs, *w)
-        f = self.nearest(g[..., 2] > 0)
+        f = self.nearest(obs["grid"][..., 2] > 0)
         if f is None:
             return RandomWalk.act(self, obs, info)
         face = int(obs["agent"]["facing"])
@@ -247,8 +243,8 @@ class Player(RandomWalk):
 
     Intents: ``explore`` (walk to an unseen tile), ``revisit`` (return to a remembered place,
     preferring places where it set or saw a fire, once its delay has passed), ``ignite`` (set
-    a fire in front, then watch nearby), ``fight`` (water the nearest visible fire),
-    ``refill`` (walk to visible water when the tank is empty) and ``idle``. An intent is held
+    a fire in front, then watch nearby), ``fight`` (water the nearest visible fire) and
+    ``idle``. An intent is held
     for a sampled dwell time and then re-chosen with context-dependent weights. Uses only
     the observation, ``info`` (own position, own tile history) and its own memory.
     """
@@ -265,7 +261,7 @@ class Player(RandomWalk):
         "w_explore", "w_revisit", "w_ignite", "w_fight", "w_idle",
         "dwell_mean", "idle_mean", "watch_steps", "revisit_median", "p_pause", "turn",
     )  # fmt: skip
-    INTENTS = ("explore", "revisit", "ignite", "fight", "refill", "idle")
+    INTENTS = ("explore", "revisit", "ignite", "fight", "idle")
 
     def __init__(self, cfg: Config, seed: int = 0):
         super().__init__(cfg, seed)
@@ -287,14 +283,12 @@ class Player(RandomWalk):
     def choose(self, obs: dict, info: dict) -> None:
         g, t = obs["grid"], info["step"]
         fire = bool(g[..., 2].any())
-        empty = obs["agent"]["tank"] == 0 and not self.cfg.infinite_water
         due = [p for p in self.places if p["due"] <= t]
         w = {
             "explore": self.w_explore,
             "revisit": self.w_revisit if due else 0.0,
             "ignite": self.w_ignite,
-            "fight": self.w_fight if fire and not empty else 0.0,
-            "refill": 4.0 if empty and (g[..., 0] == 1).any() else 0.0,
+            "fight": self.w_fight if fire else 0.0,
             "idle": self.w_idle,
         }
         names = [k for k in self.INTENTS if w[k] > 0]
@@ -329,13 +323,9 @@ class Player(RandomWalk):
         if self.intent == "idle":
             return A.NOOP
         if self.intent == "fight":
-            if not g[..., 2].any() or (obs["agent"]["tank"] == 0 and not self.cfg.infinite_water):
+            if not g[..., 2].any():
                 self.until = t  # nothing (left) to fight
                 return RandomWalk.act(self, obs, info)
-            return Firefighter.act(self, obs, info)
-        if self.intent == "refill":
-            if obs["agent"]["tank"] > 0:
-                self.until = t
             return Firefighter.act(self, obs, info)
         if self.intent == "ignite":
             if self.ignited_at is None:

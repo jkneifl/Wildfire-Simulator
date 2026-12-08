@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from .config import Config
-from .state import GROUND, WATER, WorldState
+from .state import GROUND, WorldState
 
 NOOP, MOVE_N, MOVE_E, MOVE_S, MOVE_W, IGNITE, SPRAY = range(7)
 N_ACTIONS = 7
@@ -43,22 +43,13 @@ def apply_action(s: WorldState, action: np.ndarray, cfg: Config) -> WorldState:
     ign &= wet[idx, cy, cx] < cfg.wet_block
     fire[idx[ign], cy[ign], cx[ign]] = cfg.burn_base + cfg.burn_per_veg * veg_t[ign]
 
-    spray = (a == SPRAY) & (cfg.infinite_water | (s.tank > 0))
+    spray = a == SPRAY
     for oy in (-1, 0, 1):
         for ox in (-1, 0, 1):
             by, bx = ty + oy, tx + ox
             m = spray & (by >= 0) & (by < h) & (bx >= 0) & (bx < w)
             fire[idx[m], by[m], bx[m]] = 0
             wet[idx[m], by[m], bx[m]] = 255
-    tank = s.tank - (spray & (not cfg.infinite_water))
-
-    # Refill when standing orthogonally next to water.
-    near_water = np.zeros(n, bool)
-    for d in range(4):
-        ny, nx = ay + DY[d], ax + DX[d]
-        ok = (ny >= 0) & (ny < h) & (nx >= 0) & (nx < w)
-        near_water |= ok & (s.terrain[idx, np.clip(ny, 0, h - 1), np.clip(nx, 0, w - 1)] == WATER)
-    tank = np.where(near_water | cfg.infinite_water, cfg.tank, tank)
 
     return WorldState(
         terrain=s.terrain,
@@ -72,5 +63,4 @@ def apply_action(s: WorldState, action: np.ndarray, cfg: Config) -> WorldState:
         ax=ax,
         ay=ay,
         facing=facing,
-        tank=tank.astype(np.int64),
     )
