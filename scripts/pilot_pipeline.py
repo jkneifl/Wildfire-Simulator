@@ -5,7 +5,7 @@
 1. generate 4 episodes x 500 steps after a 1200-step burn-in (player / explore_return_act,
    random actions with probability --epsilon, bumps with --bump, all products, seeds 9000+);
 2. replay one episode with all products (array equality);
-3. draw samples from every sampler and time them;
+3. count completed real absences (agent window, tiles);
 4. retention of tile statistics vs dt from the world grids;
 5. one fork set (32 futures, dt up to 256) vs frozen / resample / split-half baselines.
 """
@@ -22,15 +22,9 @@ import numpy as np
 
 from wildfire import forksets
 from wildfire.cli import main as cli_main
-from wildfire.datasets import (
-    DynamicsSampler,
-    Episodes,
-    ReentrySampler,
-    RefinementSampler,
-    TripleSampler,
-)
 from wildfire.metrics import TILE_STATS, energy_distance, obs_stats, obs_tiles, retention_curve
-from wildfire.record import EpisodeDataset, git_hash, replay
+from wildfire.record import EpisodeDataset, git_hash, load_config, replay
+from wildfire.tiles import absences, visibility
 
 
 def main(argv=None) -> None:
@@ -65,27 +59,13 @@ def main(argv=None) -> None:
     rep["replay"] = replay(out / "ep_0000")
     rep["replay_s"] = time.perf_counter() - t0
 
-    eps = Episodes(out)
-    cfg = eps.eps[0]["cfg"]
-    timings = {}
-    for name, sampler in {
-        "dynamics(n=32,L=3)": DynamicsSampler(eps, n=32, levels=3),
-        "reentry_synthetic": ReentrySampler(eps, dt_range=(1, 256)),
-        "reentry_revisits": ReentrySampler(eps, source="revisits"),
-        "refinement": RefinementSampler(eps, dt_range=(1, 256)),
-        "triples": TripleSampler(eps, dt_range=(2, 256)),
-    }.items():
-        t0 = time.perf_counter()
-        for i in range(100):
-            sampler.sample(i)
-        timings[name] = (time.perf_counter() - t0) / 100 * 1000
-    rep["sample_ms"] = timings
-    rep["revisits_available"] = int(
-        sum(len(r) for r in ReentrySampler(eps, source="revisits").revisits)
-    )
+    ds = EpisodeDataset(out)
+    cfg = load_config(ds.dirs[0])[0]
+    shape = (cfg.height, cfg.width)
+    vis = [visibility(ds[i]["agent"], cfg.window // 2, cfg.tile, shape) for i in range(len(ds))]
+    rep["revisits_available"] = int(sum((absences(v)[:, 3] >= 0).sum() for v in vis))
 
     # retention of tile statistics (world grids every 10 steps)
-    ds = EpisodeDataset(out)
     series = []
     for i in range(len(ds)):
         steps = list(range(0, args.steps + 1, 10))

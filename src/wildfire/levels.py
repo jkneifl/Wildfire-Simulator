@@ -20,28 +20,51 @@ from .state import ROCK
 CATEGORIES = (
     ("terrain", 0, 3),
     ("veg", 1, 5),
-    ("fire_bucket", 3, 4),
-    ("wet_bucket", 4, 4),
-    ("ash_bucket", 5, 4),
-)  # noqa: E501
+    ("fire_bucket", 2, 4),
+    ("wet_bucket", 3, 4),
+    ("ash_bucket", 4, 4),
+)
 N_FEATURES = sum(k for _, _, k in CATEGORIES)
 FEATURES = tuple(f"{name}={v}" for name, _, k in CATEGORIES for v in range(k))
+N_CODES = int(np.prod([k for _, _, k in CATEGORIES]))  # 3 * 5 * 4 * 4 * 4 = 960
+_RADIX = tuple(int(np.prod([k for _, _, k in CATEGORIES[i + 1 :]])) for i in range(len(CATEGORIES)))
+
+
+def encode(grid: np.ndarray) -> np.ndarray:
+    """``(..., 5)`` observable grid -> canonical cell code ``(...)`` uint16 in ``[0, N_CODES)``.
+
+    Mixed radix over ``CATEGORIES``: ``terrain * 320 + veg * 64 + fire * 16 + wet * 4 + ash``.
+    Every channel combination has a code, reachable or not."""
+    if np.shape(grid)[-1] != len(CATEGORIES):
+        raise ValueError(f"expected {len(CATEGORIES)} channels, got {np.shape(grid)[-1]}")
+    g = np.asarray(grid).astype(np.int64)
+    for i, (name, _, k) in enumerate(CATEGORIES):
+        if g[..., i].size and (g[..., i].min() < 0 or g[..., i].max() >= k):
+            raise ValueError(f"{name} outside 0..{k - 1}")
+    return sum(g[..., i] * r for i, r in enumerate(_RADIX)).astype(np.uint16)
+
+
+def decode(code: np.ndarray) -> np.ndarray:
+    """Inverse of :func:`encode`: cell codes ``(...)`` -> ``(..., 5)`` uint8 grid."""
+    c = np.asarray(code).astype(np.int64)
+    if c.size and (c.min() < 0 or c.max() >= N_CODES):
+        raise ValueError(f"code outside 0..{N_CODES - 1}")
+    return np.stack([c // r % k for r, (_, _, k) in zip(_RADIX, CATEGORIES)], -1).astype(np.uint8)
 
 
 def one_hot(grid: np.ndarray, dtype=np.float32) -> np.ndarray:
-    """``(..., 6)`` uint8 observable grid -> ``(..., N_FEATURES)`` category indicators."""
+    """``(..., 5)`` uint8 observable grid -> ``(..., N_FEATURES)`` category indicators."""
     parts = [np.eye(k, dtype=dtype)[grid[..., ch]] for _, ch, k in CATEGORIES]
     return np.concatenate(parts, axis=-1)
 
 
 def from_one_hot(z: np.ndarray) -> np.ndarray:
-    """Most likely category per channel -> ``(..., 6)`` uint8 grid (burning from fire bucket)."""
-    out = np.zeros((*z.shape[:-1], 6), np.uint8)
+    """Most likely category per channel -> ``(..., 5)`` uint8 grid."""
+    out = np.zeros((*z.shape[:-1], len(CATEGORIES)), np.uint8)
     i = 0
     for _, ch, k in CATEGORIES:
         out[..., ch] = np.argmax(z[..., i : i + k], axis=-1)
         i += k
-    out[..., 2] = out[..., 3] > 0
     return out
 
 
@@ -71,7 +94,7 @@ def level_origin(center: tuple[int, int], n: int, level: int) -> tuple[int, int]
 
 
 def _rock_features() -> np.ndarray:
-    g = np.zeros(6, np.uint8)
+    g = np.zeros(len(CATEGORIES), np.uint8)
     g[0] = ROCK
     return one_hot(g)
 
@@ -86,7 +109,7 @@ def clipmap(
 ) -> list[dict]:
     """Nested levels around ``center = (y, x)`` from an observable grid ``source``.
 
-    ``source`` is a ``(h, w, 6)`` grid whose cell ``(0, 0)`` is world cell ``source_origin``
+    ``source`` is a ``(h, w, 5)`` grid whose cell ``(0, 0)`` is world cell ``source_origin``
     (a full-world grid, or a near crop). Cells outside the world are rock. Raises if a level
     needs in-world cells that ``source`` does not cover. Returns one dict per level with
     ``level``, ``origin`` (world cell of the top-left corner), ``cell`` (cell size) and

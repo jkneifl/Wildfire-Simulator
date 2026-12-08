@@ -32,7 +32,7 @@ def _round(c: np.ndarray) -> np.ndarray:
 
 def colors(g: np.ndarray, light_level: float) -> np.ndarray:
     """RGB ``(h, w, 3)`` uint8 from an observable grid ``(h, w, C)``."""
-    terrain, veg, burning, fb, wb, ab = (g[..., i] for i in range(6))
+    terrain, veg, fb, wb, ab = (g[..., i] for i in range(5))
     c = ASH[ab]  # ground: bare (bucket 0) or ash
     c = np.where((veg > 0)[..., None], VEG[veg], c)
     c = np.where((terrain == WATER)[..., None], _table(P.WATER), c)
@@ -42,7 +42,7 @@ def colors(g: np.ndarray, light_level: float) -> np.ndarray:
     c = _round(c + f * (_table(P.WET_TINT) - c))
     c = _round(c * (P.NIGHT_MIN + (1 - P.NIGHT_MIN) * light_level))
     # burning cells stay bright: one colour per fire bucket
-    return np.where((burning > 0)[..., None], FIRE[fb], c).astype(np.uint8)
+    return np.where((fb > 0)[..., None], FIRE[fb], c).astype(np.uint8)
 
 
 def gap_px(ppc: int, force: bool = False) -> int:

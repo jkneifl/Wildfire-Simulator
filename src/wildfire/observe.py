@@ -12,7 +12,8 @@ from .config import Config
 from .dynamics import light
 from .state import ROCK, WorldState
 
-CHANNELS = ("terrain", "veg", "burning", "fire_bucket", "wet_bucket", "ash_bucket")
+CHANNELS = ("terrain", "veg", "fire_bucket", "wet_bucket", "ash_bucket")
+OBS_FORMAT = 2  # 1: six channels, with a burning flag (= fire_bucket > 0) as channel 2
 
 
 def crop(arr: np.ndarray, y0: int, x0: int, h: int, w: int, fill=0) -> np.ndarray:
@@ -51,7 +52,6 @@ def grid(s: WorldState, y0: int, x0: int, h: int, w: int, cfg: Config) -> np.nda
         [
             crop(s.terrain, y0, x0, h, w, fill=ROCK),
             crop(s.veg, y0, x0, h, w),
-            (fire > 0).astype(np.uint8),
             fire_bucket(fire, cfg),
             wet_bucket(crop(s.wet, y0, x0, h, w)),
             ash_bucket(crop(s.ash_age, y0, x0, h, w), cfg),
@@ -60,14 +60,26 @@ def grid(s: WorldState, y0: int, x0: int, h: int, w: int, cfg: Config) -> np.nda
     )
 
 
+def from_format1(g: np.ndarray) -> np.ndarray:
+    """A six-channel grid of observation format 1 ``(..., 6)`` -> the current ``(..., 5)``.
+
+    Raises ``ValueError`` if its burning flag is not ``fire_bucket > 0``."""
+    g = np.asarray(g)
+    if g.shape[-1] != 6:
+        raise ValueError(f"expected 6 channels (observation format 1), got {g.shape[-1]}")
+    if not np.array_equal(g[..., 2], (g[..., 3] > 0).astype(g.dtype)):
+        raise ValueError("burning flag differs from fire_bucket > 0")
+    return g[..., [0, 1, 3, 4, 5]]
+
+
 def transition_log_prob(tp: dict, next_grid: np.ndarray, cfg: Config) -> np.ndarray:
-    """Per-cell ``log p`` of an observed next grid ``(..., H, W, 6)`` (``grid`` channels)
+    """Per-cell ``log p`` of an observed next grid ``(..., H, W, 5)`` (``grid`` channels)
     under ``tp = dynamics.transition_probs(...)``: the oracle's one-step likelihood."""
     match = (
         (tp["veg"] == next_grid[..., 1, None])
-        & (fire_bucket(tp["fire"], cfg) == next_grid[..., 3, None])
-        & (wet_bucket(tp["wet"]) == next_grid[..., 4, None])
-        & (ash_bucket(tp["ash_age"], cfg) == next_grid[..., 5, None])
+        & (fire_bucket(tp["fire"], cfg) == next_grid[..., 2, None])
+        & (wet_bucket(tp["wet"]) == next_grid[..., 3, None])
+        & (ash_bucket(tp["ash_age"], cfg) == next_grid[..., 4, None])
     )
     with np.errstate(divide="ignore"):
         return np.log((tp["prob"] * match).sum(-1))

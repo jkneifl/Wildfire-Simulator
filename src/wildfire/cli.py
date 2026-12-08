@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import time
-from pathlib import Path
 
 import numpy as np
 
@@ -97,21 +96,11 @@ def products_from_args(args) -> dict:
 
 
 def dataset_info(args, extra: dict) -> dict:
-    import subprocess
+    from .record import simulator_commit
 
-    from .record import git_hash
-
-    try:
-        dirty = bool(
-            subprocess.run(
-                ["git", "status", "--porcelain", "--untracked-files=no"],
-                capture_output=True, text=True, timeout=5, cwd=Path(__file__).parent,
-            ).stdout.strip()
-        )  # fmt: skip
-    except (OSError, subprocess.SubprocessError):
-        dirty = None
+    commit, dirty = simulator_commit()
     return {
-        "git": git_hash(),
+        "git": commit,
         "git_dirty": dirty,
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "args": {k: v for k, v in vars(args).items() if k != "func"},

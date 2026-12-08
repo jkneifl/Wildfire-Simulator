@@ -11,9 +11,11 @@ from wildfire.record import (
     Products,
     Recorder,
     ReplayMismatch,
+    load_actions,
     near_crop,
     replay,
     rerecord,
+    simulator_commit,
 )
 from wildfire.rng import Purpose, uniform
 from wildfire.terrain import initial_state
@@ -71,11 +73,11 @@ def test_agent_ignition_and_spray_attribution(small):
     assert ignitions(s2, A.SPRAY, new2, cfg)["y"].size == 0
 
 
-def _record(cfg, path, steps, products=ALL, seed=4):
+def _record(cfg, path, steps, products=ALL, seed=4, actions=None):
     env = WildfireEnv(cfg, rgb=False)
     obs, _ = env.reset(seed=seed)
     rec = Recorder(path, cfg, env.state, policy="test", from_reset=True, products=products)
-    for a in _actions(steps):
+    for a in _actions(steps) if actions is None else actions:
         obs, *_ = env.step(int(a))
         rec.add(int(a), env.state, obs)
     return rec.close()
@@ -86,7 +88,7 @@ def test_products_written_and_replayed(small, tmp_path):
     d = _record(cfg, tmp_path / "ep", 600)
     ds = EpisodeDataset(d)
     near = ds.near(0)
-    assert near.shape == (601, 41, 41, 6) and near.dtype == np.uint8
+    assert near.shape == (601, 41, 41, 5) and near.dtype == np.uint8
     assert ds.world_steps(0) == list(range(0, 601, 3))
     ep = ds[0]
     assert ep["globals"].shape == (601, len(GLOBAL_COLUMNS))
@@ -113,8 +115,11 @@ def test_rerecord_adds_products_to_a_plain_episode(small, tmp_path):
     assert replay(out)["steps"] == 120  # checks near, world, globals and events too
     ds = EpisodeDataset(out)
     assert np.array_equal(ds.near(0)[100], near_crop(ds.state(0, 100), 20, small))
-    assert ds.world(0, 99).shape == (small.height, small.width, 6)
-    assert ds[0]["meta"]["rerecorded_from"] == str(plain)
+    assert ds.world(0, 99).shape == (small.height, small.width, 5)
+    meta = ds[0]["meta"]
+    assert meta["rerecorded_from"] == str(plain)
+    assert meta["rerecorded_from_git"] == EpisodeDataset(plain)[0]["meta"]["git"]
+    assert rerecord(out, tmp_path / "again", Products())  # re-recording a re-recording
     assert np.array_equal(ds[0]["actions"], EpisodeDataset(plain)[0]["actions"])
 
 
@@ -147,3 +152,74 @@ def test_config_overrides_reject_truncation(small):
     assert small.with_overrides(["window=5"])[0].window == 5
     with pytest.raises(ValueError, match="integer"):
         small.with_overrides(["window=2.7"])
+
+
+def _to_format1(g):
+    g = np.asarray(g)
+    return np.concatenate([g[..., :2], (g[..., 2:3] > 0).astype(np.uint8), g[..., 2:]], -1)
+
+
+def test_format1_episode_is_read_and_replayed(small, tmp_path):
+    """An episode recorded before observation format 2 (six channels, burning at index 2)."""
+    import json
+
+    cfg = small.replace(p_lightning=1e-3)
+    d = _record(cfg, tmp_path / "ep", 90, Products(near_radius=20, world_every=3))
+    new = EpisodeDataset(d)
+    want = {"obs": np.array(new[0]["obs_grid"]), "near": new.near(0), "w": new.world(0, 30)}
+    assert new[0]["meta"]["obs_format"] == 2
+    np.save(d / "obs_grid.npy", _to_format1(want["obs"]))
+    for f in sorted((d / "near").glob("chunk_*.npz")):
+        z = dict(np.load(f))
+        np.savez_compressed(f, near=_to_format1(z["near"]), start=z["start"])
+    for f in (d / "world").glob("step_*.npz"):
+        np.savez_compressed(f, grid=_to_format1(np.load(f)["grid"]))
+    meta = json.loads((d / "meta.json").read_text())
+    del meta["obs_format"]
+    (d / "meta.json").write_text(json.dumps(meta))
+
+    old = EpisodeDataset(d)
+    assert np.array_equal(old[0]["obs_grid"], want["obs"])
+    assert np.array_equal(old.near(0), want["near"])
+    assert np.array_equal(old.world(0, 30), want["w"])
+    assert replay(d)["steps"] == 90
+
+    g = np.load(d / "world" / "step_000030.npz")["grid"]
+    g[..., 2] = 1 - g[..., 2]  # burning flag no longer fire_bucket > 0
+    np.savez_compressed(d / "world" / "step_000030.npz", grid=g)
+    with pytest.raises(ValueError, match="burning flag"):
+        old.world(0, 30)
+
+
+def test_simulator_commit_is_this_checkout():
+    import subprocess
+    from pathlib import Path
+
+    import wildfire
+
+    root = Path(wildfire.__file__).parent
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True)
+    if head.returncode != 0:
+        pytest.skip("not running from a git checkout")
+    assert simulator_commit()[0] == head.stdout.strip()
+
+
+def test_dry_sprays_of_tank_episodes_replay_as_noop(small, tmp_path):
+    """Episodes recorded with a water tank: a spray with an empty tank was a no-op."""
+    import json
+
+    i = 30
+    d = _record(small, tmp_path / "ep", 60, Products(), actions=np.where(np.arange(60) == i, 0, 1))
+    actions = np.load(d / "actions.npy")
+    assert actions[i] == A.NOOP and np.array_equal(load_actions(d), actions)  # no tank
+    actions[i] = A.SPRAY  # a spray that changed nothing, as with an empty tank
+    agent = np.load(d / "agent.npy")
+    tank = np.full((len(agent), 1), 20)
+    tank[i] = 0
+    np.save(d / "actions.npy", actions)
+    np.save(d / "agent.npy", np.concatenate([agent, tank], 1))
+    meta = json.loads((d / "meta.json").read_text())
+    meta["config"] |= {"tank": 20, "infinite_water": False}
+    (d / "meta.json").write_text(json.dumps(meta))
+    assert load_actions(d)[i] == A.NOOP and (load_actions(d) != actions).sum() == 1
+    assert replay(d)["steps"] == 60

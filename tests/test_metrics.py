@@ -111,5 +111,5 @@ def test_obs_stats_match_state_stats(small):
     b = tile_stats(s, cfg)
     assert np.allclose(a[:, :4], b[:, :4])  # wetness differs only by bucketing
     odd = obs_tiles(g[:50, :40], 16)
-    assert odd.shape == (4, 3, 16, 16, 6)
+    assert odd.shape == (4, 3, 16, 16, 5)
     assert np.array_equal(np.sort(obs_patch_stats(g)["vegetated"]), np.sort(patch_sizes(s.veg > 0)))

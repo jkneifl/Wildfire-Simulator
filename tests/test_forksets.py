@@ -30,8 +30,8 @@ def test_build_reproducible_and_matches_single_futures(episode, tmp_path):
     cfg, _ = load_config(episode)
     tiles = [(1, 1), (2, 3)]
     fs = forksets.build(episode, 40, tiles, n=4, dts=(4, 16), world_dts=(16,), out=tmp_path / "f")
-    assert fs["tile_obs"].shape == (4, 2, 2, 16, 16, 6)
-    assert fs["world_dt16"].shape == (4, 64, 64, 6)
+    assert fs["tile_obs"].shape == (4, 2, 2, 16, 16, 5)
+    assert fs["world_dt16"].shape == (4, 64, 64, 5)
     assert (tmp_path / "f.npz").exists() and (tmp_path / "f.json").exists()
     again = forksets.build(episode, 40, tiles, n=4, dts=(4, 16))
     assert np.array_equal(fs["tile_obs"], again["tile_obs"])
@@ -62,7 +62,7 @@ def test_baselines_and_floors(episode):
     grids = [ds.world(0, t) for t in range(0, 300, 10)]
     phases = ds[0]["globals"][::10, 1][: len(grids)]
     tiles = forksets.resample_baseline(grids, phases, float(phases[3]), 16, 5, cfg, tol=0.02)
-    assert tiles.shape == (5, 16, 16, 6)
+    assert tiles.shape == (5, 16, 16, 5)
 
 
 def test_pick_taus_and_cli(episode, tmp_path):

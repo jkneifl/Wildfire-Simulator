@@ -4,10 +4,14 @@ Besides the SPEC 9 files, a :class:`Recorder` can write optional *products* for 
 (:class:`Products`), all at full cell resolution so that coarser representations are derived at
 load time:
 
-- ``near/chunk_XXXX.npz``: observable crop ``(2r+1, 2r+1, 6)`` around the agent, every step;
-- ``world/step_XXXXXX.npz``: full-world observable grid ``(H, W, 6)`` every ``world_every`` steps;
+- ``near/chunk_XXXX.npz``: observable crop ``(2r+1, 2r+1, 5)`` around the agent, every step;
+- ``world/step_XXXXXX.npz``: full-world observable grid ``(H, W, 5)`` every ``world_every`` steps;
 - ``globals.npy``: per step ``t``, day phase, light (observable) and global stats (privileged);
 - ``events.npz``: new ignitions with their cause (privileged, see :mod:`wildfire.events`).
+
+``meta.json`` records the observation format (``observe.OBS_FORMAT``; missing = 1). Grids of
+format-1 episodes (six channels) are converted to the current layout when they are read through
+:class:`EpisodeDataset` and checked in :func:`replay`.
 """
 
 from __future__ import annotations
@@ -19,11 +23,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .actions import NOOP, SPRAY
 from .config import Config
 from .dynamics import light, step
 from .events import ignitions
 from .metrics import global_stats
-from .observe import agent_window, grid, observe
+from .observe import OBS_FORMAT, agent_window, from_format1, grid, observe
 from .render.topdown import render
 from .state import WorldState, equal
 from .terrain import initial_state
@@ -35,18 +40,41 @@ GLOBAL_PROBES = GLOBAL_COLUMNS[3:]  # privileged: probes only, never model input
 EVENT_FIELDS = ("step", "y", "x", "cause", "nbrs")
 
 
-def git_hash() -> str:
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=5
+    )
+
+
+def simulator_commit() -> tuple[str, bool | None]:
+    """``(commit, dirty)`` of the simulator code that is running.
+
+    A package installed from git reports the commit pip/uv recorded (``direct_url.json``,
+    clean). A checkout reports its ``HEAD`` and whether tracked files differ, but only if it
+    tracks this package: an install inside another repository (e.g. a virtualenv in a
+    project's checkout) must not report that repository's commit. Otherwise ``"unknown"``.
+    """
+    from importlib.metadata import PackageNotFoundError, distribution
+
     try:
-        out = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=Path(__file__).parent,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return out.stdout.strip() or "unknown"
+        url = json.loads(distribution("wildfire").read_text("direct_url.json") or "{}")
+    except PackageNotFoundError:
+        url = {}
+    commit = url.get("vcs_info", {}).get("commit_id")
+    if commit and not url.get("dir_info", {}).get("editable"):
+        return commit, False
+    try:
+        if _git("ls-files", "--error-unmatch", Path(__file__).name).returncode != 0:
+            return "unknown", None
+        head = _git("rev-parse", "HEAD").stdout.strip() or "unknown"
+        dirty = bool(_git("status", "--porcelain", "--untracked-files=no").stdout.strip())
+        return head, dirty
     except (OSError, subprocess.SubprocessError):
-        return "unknown"
+        return "unknown", None
+
+
+def git_hash() -> str:
+    return simulator_commit()[0]
 
 
 def _agent_row(s: WorldState) -> list[int]:
@@ -106,6 +134,7 @@ class Recorder:
         (self.dir / "state").mkdir(parents=True, exist_ok=True)
         products = products or Products()
         self.cfg, self.rgb, self.products = cfg, rgb, products
+        commit, dirty = simulator_commit()
         if products.near_radius is not None:
             (self.dir / "near").mkdir(exist_ok=True)
         if products.world_every:
@@ -117,8 +146,10 @@ class Recorder:
             "start_step": int(state.t),
             "from_reset": from_reset,
             "policy": policy,
-            "git": git_hash(),
+            "git": commit,  # simulator commit that simulated, observed and rendered this episode
+            "git_dirty": dirty,
             "snapshot_every": cfg.snapshot_every,
+            "obs_format": OBS_FORMAT,
             "products": asdict(products),
         }
         self.actions: list[int] = []
@@ -217,6 +248,22 @@ def load_config(ep_dir: str | Path) -> tuple[Config, dict]:
     return Config.from_dict(cfg), meta
 
 
+def load_actions(ep_dir: str | Path) -> np.ndarray:
+    """Actions to replay an episode with: ``actions.npy``, except that in episodes recorded with
+    a finite water tank a spray with an empty tank becomes ``NOOP``. Such a spray changed
+    nothing then; since the tank was removed every spray acts. The tank before each action is
+    the fourth column of those episodes' ``agent.npy``."""
+    ep_dir = Path(ep_dir)
+    actions = np.load(ep_dir / "actions.npy")
+    cfg = json.loads((ep_dir / "meta.json").read_text())["config"]
+    if "tank" not in cfg or cfg.get("infinite_water", False):
+        return actions
+    agent = np.load(ep_dir / "agent.npy")
+    if agent.shape[1] < 4:
+        raise ValueError(f"{ep_dir}: recorded with a tank but agent.npy has no tank column")
+    return np.where((actions == SPRAY) & (agent[:-1, 3] == 0), NOOP, actions).astype(actions.dtype)
+
+
 def _initial(ep_dir: Path, cfg: Config, meta: dict) -> WorldState:
     if meta["from_reset"]:
         return initial_state(cfg, meta["seed"], meta["stream"])
@@ -233,10 +280,11 @@ def replay(ep_dir: str | Path, check_obs: bool = True) -> dict:
     ep_dir = Path(ep_dir)
     cfg, meta = load_config(ep_dir)
     p = Products(**meta.get("products", {}))
-    actions = np.load(ep_dir / "actions.npy")
+    actions = load_actions(ep_dir)
     snaps = {int(q.stem.split("_")[1]): q for q in (ep_dir / "state").glob("step_*.npz")}
     s = _initial(ep_dir, cfg, meta)
     grids = np.load(ep_dir / "obs_grid.npy", mmap_mode="r") if check_obs else None
+    old = obs_format(meta) == 1
     agent = np.load(ep_dir / "agent.npy")
     ds = EpisodeDataset(ep_dir)
     near = ds.near(0) if p.near_radius is not None else None
@@ -272,9 +320,10 @@ def replay(ep_dir: str | Path, check_obs: bool = True) -> dict:
                 fail("state snapshot", i)
             checked += 1
         if check_obs:
-            if not np.array_equal(observe(s, cfg, rgb=False)["grid"], grids[i]):
+            g = from_format1(grids[i]) if old else grids[i]
+            if not np.array_equal(observe(s, cfg, rgb=False)["grid"], g):
                 fail("observation", i)
-            if _agent_row(s) != agent[i].tolist():
+            if _agent_row(s) != agent[i, :3].tolist():  # older episodes add a tank column
                 fail("agent", i)
         if near is not None and not np.array_equal(near_crop(s, p.near_radius, cfg), near[i]):
             fail("near crop", i)
@@ -300,16 +349,25 @@ def rerecord(
     cfg, meta = load_config(ep_dir)
     s = _initial(ep_dir, cfg, meta)
     rec = Recorder(out_dir, cfg, s, meta["policy"], meta["from_reset"], rgb, products)
-    for a in np.load(ep_dir / "actions.npy"):
+    for a in load_actions(ep_dir):
         s = step(s, int(a), cfg)
         rec.add(int(a), s)
     standard = set(rec.meta) | {"n_steps", "global_columns", "global_probes"}
+    standard |= {"rerecorded_from", "rerecorded_from_git"}  # replaced by this re-recording
     extra = {k: v for k, v in meta.items() if k not in standard}
-    return rec.close(**extra, rerecorded_from=str(ep_dir))
+    return rec.close(**extra, rerecorded_from=str(ep_dir), rerecorded_from_git=meta.get("git"))
+
+
+def obs_format(meta: dict) -> int:
+    """Observation format of an episode's grids (1 before the format was recorded)."""
+    return int(meta.get("obs_format", 1))
 
 
 class EpisodeDataset:
-    """Episodes under ``root`` (directories containing ``meta.json``), NumPy only."""
+    """Episodes under ``root`` (directories containing ``meta.json``), NumPy only.
+
+    Grids come in the current observation format; format-1 grids are converted on reading
+    (``obs_grid`` is then loaded into memory instead of memory-mapped)."""
 
     def __init__(self, root: str | Path, mmap: bool = True):
         root = Path(root)
@@ -317,6 +375,7 @@ class EpisodeDataset:
         if (root / "meta.json").exists():
             self.dirs = [root]
         self.mmap = "r" if mmap else None
+        self._formats: dict[int, int] = {}
 
     def __len__(self) -> int:
         return len(self.dirs)
@@ -328,7 +387,14 @@ class EpisodeDataset:
         for name in ("actions", "agent", "obs_grid", "obs_rgb", "tiles_seen", "globals"):
             if (d / f"{name}.npy").exists():
                 ep[name] = np.load(d / f"{name}.npy", mmap_mode=self.mmap)
+        if "obs_grid" in ep and obs_format(meta) == 1:
+            ep["obs_grid"] = from_format1(ep["obs_grid"])
         return ep
+
+    def _old(self, i: int) -> bool:
+        if i not in self._formats:
+            self._formats[i] = obs_format(load_config(self.dirs[i])[1])
+        return self._formats[i] == 1
 
     def snapshot_steps(self, i: int) -> list[int]:
         return sorted(
@@ -344,18 +410,20 @@ class EpisodeDataset:
         )
 
     def world(self, i: int, step_index: int) -> np.ndarray:
-        """Full-world observable grid ``(H, W, 6)`` at an episode step."""
+        """Full-world observable grid ``(H, W, 5)`` at an episode step."""
         with np.load(world_path(self.dirs[i], step_index)) as z:
-            return z["grid"]
+            g = z["grid"]
+        return from_format1(g) if self._old(i) else g
 
     def near(self, i: int) -> np.ndarray:
-        """All near crops of an episode, ``(T+1, 2r+1, 2r+1, 6)`` (loaded into memory)."""
+        """All near crops of an episode, ``(T+1, 2r+1, 2r+1, 5)`` (loaded into memory)."""
         chunks = sorted((self.dirs[i] / "near").glob("chunk_*.npz"))
         parts = []
         for c in chunks:
             with np.load(c) as z:
                 parts.append(z["near"])
-        return np.concatenate(parts)
+        near = np.concatenate(parts)
+        return from_format1(near) if self._old(i) else near
 
     def events(self, i: int) -> dict[str, np.ndarray]:
         with np.load(self.dirs[i] / "events.npz") as z:

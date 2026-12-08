@@ -367,12 +367,12 @@ const WF = (() => {
   const wetBucket = (w) => Math.floor((w + 84) / 85);
   const ashBucket = (a, cfg) => (a > 0 ? 1 + Math.min(2, Math.floor((a - 1) * 3 / Math.max(cfg.regrow_delay, 1))) : 0);
 
-  // observable cell: [terrain, veg, burning, fire_bucket, wet_bucket, ash_bucket]
+  // observable cell: [terrain, veg, fire_bucket, wet_bucket, ash_bucket]
   function cellObs(s, y, x, cfg, out) {
-    if (y < 0 || y >= s.H || x < 0 || x >= s.W) { out[0] = ROCK; out[1] = out[2] = out[3] = out[4] = out[5] = 0; return out; }
+    if (y < 0 || y >= s.H || x < 0 || x >= s.W) { out[0] = ROCK; out[1] = out[2] = out[3] = out[4] = 0; return out; }
     const i = y * s.W + x;
-    out[0] = s.terrain[i]; out[1] = s.veg[i]; out[2] = s.fire[i] > 0 ? 1 : 0;
-    out[3] = fireBucket(s.fire[i], cfg); out[4] = wetBucket(s.wet[i]); out[5] = ashBucket(s.ash[i], cfg);
+    out[0] = s.terrain[i]; out[1] = s.veg[i];
+    out[2] = fireBucket(s.fire[i], cfg); out[3] = wetBucket(s.wet[i]); out[4] = ashBucket(s.ash[i], cfg);
     return out;
   }
 
@@ -392,8 +392,8 @@ const WF = (() => {
   };
   // colour of an observable cell -> out[0..2] (render/topdown.py colors)
   function color(o, L, out) {
-    const [tr, v, b, fb, wb, ab] = o;
-    if (b) { // one colour per fire bucket (palette.FIRE_BY_BUCKET)
+    const [tr, v, fb, wb, ab] = o;
+    if (fb) { // one colour per fire bucket (palette.FIRE_BY_BUCKET)
       const c = fb >= 3 ? PAL.flameHot : fb === 2 ? PAL.fire : PAL.ember;
       for (let j = 0; j < 3; j++) out[j] = c[j];
       return out;
