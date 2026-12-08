@@ -231,6 +231,7 @@ const WF = (() => {
 
   // ---- actions (actions.py) -------------------------------------------------------------
   const DY = [-1, 0, 1, 0], DX = [0, 1, 0, -1];
+  const SPRAY_LENGTH = 6, SPRAY_HALF_WIDTH = 1; // spray jet (actions.py)
   const A = { NOOP: 0, N: 1, E: 2, S: 3, W: 4, IGNITE: 5, WATER: 6 };
 
   function applyAction(s, a, cfg) {
@@ -246,9 +247,10 @@ const WF = (() => {
       const i = ty * W + tx;
       if (s.veg[i] > 0 && fire[i] === 0 && wet[i] < cfg.wet_block) fire[i] = cfg.burn_base + cfg.burn_per_veg * s.veg[i];
     }
-    if (a === A.WATER) {
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-        const by = ty + oy, bx = tx + ox;
+    if (a === A.WATER) { // jet: SPRAY_LENGTH cells ahead, 2 * SPRAY_HALF_WIDTH + 1 wide (actions.py)
+      const fy = DY[facing], fx = DX[facing];
+      for (let i = 1; i <= SPRAY_LENGTH; i++) for (let j = -SPRAY_HALF_WIDTH; j <= SPRAY_HALF_WIDTH; j++) {
+        const by = ay + i * fy + j * fx, bx = ax + i * fx + j * fy;
         if (by >= 0 && by < H && bx >= 0 && bx < W) { fire[by * W + bx] = 0; wet[by * W + bx] = 255; }
       }
     }

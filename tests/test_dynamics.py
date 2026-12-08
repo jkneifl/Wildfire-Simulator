@@ -100,10 +100,10 @@ def test_water_extinguishes_and_wet_cells_do_not_ignite(small):
     cfg = small.replace(beta=1.0, p_lightning=0.0, m_night=1.0)
     s = flat_state(cfg, veg=4, facing=1)
     y, x = int(s.ay), int(s.ax) + 1
-    s.fire[y - 1 : y + 2, x - 1 : x + 2] = 9
+    s.fire[y - 1 : y + 2, x : x + 6] = 9  # the 6 x 3 jet east of the agent
     s = step(s, A.SPRAY, cfg)
-    assert (s.fire[y - 1 : y + 2, x - 1 : x + 2] == 0).all()
-    assert (s.wet[y - 1 : y + 2, x - 1 : x + 2] > 250).all()
+    assert (s.fire[y - 1 : y + 2, x : x + 6] == 0).all()
+    assert (s.wet[y - 1 : y + 2, x : x + 6] > 250).all()
 
     # a wet ring around a fire stops it: a wet cell never ignites while wet >= WET_BLOCK
     s = flat_state(cfg, veg=4)
@@ -214,6 +214,27 @@ def test_facing_spray_and_blocked_moves(small):
     s.terrain[y - 1, x - 1] = ROCK
     s = step(s, A.MOVE_N, cfg)
     assert (int(s.ax), int(s.ay), int(s.facing)) == (x - 1, y, 0)
+
+
+def test_spray_jet_footprint(small):
+    cfg = small.replace(p_lightning=0.0, beta=0.0)
+    s = flat_state(cfg, veg=2)
+    y, x = int(s.ay), int(s.ax)
+    s.terrain[y - 3, x] = WATER  # the jet passes over water
+    s.fire[:] = 5
+    jets = {  # facing -> (rows, cols) of the 6 x 3 jet
+        0: (slice(y - 6, y), slice(x - 1, x + 2)),
+        1: (slice(y - 1, y + 2), slice(x + 1, x + 7)),
+        2: (slice(y + 1, y + 7), slice(x - 1, x + 2)),
+        3: (slice(y - 1, y + 2), slice(x - 6, x)),
+    }
+    for f, cells in jets.items():
+        s.facing = np.asarray(f, np.int64)
+        out = A.apply_action(stack([s]), A.SPRAY, cfg)[0]
+        jet = np.zeros(s.shape, bool)
+        jet[cells] = True
+        assert ((out.wet == 255) == jet).all() and (out.fire[jet] == 0).all()
+        assert (out.fire[~jet] == 5).all()
 
 
 def test_world_edge_is_rock(small):

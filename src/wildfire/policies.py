@@ -109,8 +109,7 @@ class Firefighter(RandomWalk):
         f = self.nearest(obs["grid"][..., 2] > 0)
         if f is None:
             return RandomWalk.act(self, obs, info)
-        face = int(obs["agent"]["facing"])
-        if max(abs(f[0] - A.DY[face]), abs(f[1] - A.DX[face])) <= 1:
+        if fire_ahead(obs, self.cfg):
             return A.SPRAY
         return self.toward(obs, *f)
 
@@ -231,11 +230,10 @@ class ExploreReturnAct(ExploreReturn):
 
 
 def fire_ahead(obs: dict, cfg: Config) -> bool:
-    """A burning cell within one cell of the cell in front (what a spray would reach)."""
-    r = cfg.window // 2
-    f = int(obs["agent"]["facing"])
-    cy, cx = r + A.DY[f], r + A.DX[f]
-    return bool(obs["grid"][cy - 1 : cy + 2, cx - 1 : cx + 2, 2].any())
+    """A visible burning cell inside the spray jet (what a spray would reach)."""
+    r, g = cfg.window // 2, obs["grid"]
+    cells = [(r + dy, r + dx) for dy, dx in A.spray_offsets(int(obs["agent"]["facing"]))]
+    return any(0 <= y < cfg.window and 0 <= x < cfg.window and g[y, x, 2] for y, x in cells)
 
 
 class Player(RandomWalk):

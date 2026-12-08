@@ -102,7 +102,7 @@ Discrete actions:
 | 0 | noop | – |
 | 1–4 | move N, E, S, W | move one cell and set facing; blocked by water and rock |
 | 5 | ignite | target = cell in facing direction; ignites if `veg > 0`, not burning and `wet < WET_BLOCK` |
-| 6 | water | target = cell in facing direction; on the 3 × 3 block around it, set `wet = 255` and `fire = 0`; water is unlimited |
+| 6 | water | jet in facing direction: the 6 × 3 cells from 1 to 6 cells ahead (3 wide, centred on the facing line) get `wet = 255` and `fire = 0`; passes over water and rock; water is unlimited |
 
 The agent can walk through burning cells (no health in v1).
 
