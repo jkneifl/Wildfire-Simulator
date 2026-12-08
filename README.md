@@ -369,12 +369,9 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
   where the style sheet is open:
   - Wetness uses the observable bucket: the tint is `0.30 * 85 * bucket / 255`, standing for
     wet = 85 × bucket.
-  - The style sheet's darker vegetation and water variants (half of the cells each) are
-    not used.
   - **No fire flicker (deviates from SPEC 5, on request):** a burning cell's colour depends
     only on its observable fire bucket: 1 ember `mix(GROUND, FIRE, 0.62)`, 2 `FIRE`,
-    3 `mix(FIRE, INK, 0.20)` (the palest point of the former flicker). No `FLICKER` draws
-    are made and the image does not depend on time within a step.
+    3 `mix(FIRE, INK, 0.20)`. The image does not depend on time within a step.
   - Flames and embers are not wet-tinted and not dimmed at night. The SPEC 5 night factor
     `0.35 + 0.65 L` is still applied to all other cells.
   - The grid gap is inset `g // 2` on the left and top and the rest on the right and bottom,
