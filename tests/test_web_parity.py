@@ -39,7 +39,7 @@ def run_node(job: dict) -> dict:
     "overrides, seed, steps",
     [
         ({"height": 64, "width": 64, "p_lightning": 1e-3}, 3, 600),
-        ({"height": 40, "width": 70, "day_length": 50}, 11, 400),
+        ({"height": 40, "width": 70, "day_length": 50, "spray_shape": "cone"}, 11, 400),
         ({}, 0, 300),
     ],
 )
