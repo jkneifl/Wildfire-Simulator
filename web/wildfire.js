@@ -381,39 +381,24 @@ const WF = (() => {
   const VEG_C = [BARE_C, ...[0.34, 0.48, 0.63, 0.78].map((f) => mix(GROUND_C, ACCENT_C, f))];
   const PAL = {
     ground: GROUND_C, fire: FIRE_C, ink: INK_C, accent: ACCENT_C, bare: BARE_C,
-    rock: mix(GROUND_C, INK_C, 0.42), water: hex("#2A6688"), waterVariant: hex("#307596"),
+    rock: mix(GROUND_C, INK_C, 0.42), water: hex("#2A6688"),
     ember: mix(GROUND_C, FIRE_C, 0.62), ash: [BARE_C, ASH_FRESH, mix(ASH_FRESH, BARE_C, 0.5), BARE_C],
-    veg: VEG_C, vegVariant: [BARE_C, ...VEG_C.slice(1).map((c) => mix(GROUND_C, c, 0.72))],
-    wet: hex("#5FA8D3"), wetMix: 0.65, flameBase: 0.1, flameAmp: 0.1, flamePeriod: 12,
+    veg: VEG_C,
+    wet: hex("#5FA8D3"), wetMix: 0.65, flameHot: mix(FIRE_C, INK_C, 0.2),
     nightMin: 0.5, gapFrac: 0.09, gapMinPx: 6, fog: GROUND_C, mix,
   };
-  const VARIANT_COUNTER = 64; // TERRAIN sub-counter (render/topdown.py)
-
-  // per-cell textures for a whole world: variant bit and flame phase (render/topdown.py)
-  function textures(seed, H, W) {
-    const kv = key(seed, 0, VARIANT_COUNTER, P.TERRAIN), kf = key(seed, 0, 0, P.FLICKER);
-    const variant = new Uint8Array(H * W), phase = new Float64Array(H * W);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      cellBits(kv, y, x); variant[y * W + x] = unit() < 0.5 ? 1 : 0;
-      cellBits(kf, y, x); phase[y * W + x] = unit();
-    }
-    return { variant, phase };
-  }
-
   // colour of an observable cell -> out[0..2] (render/topdown.py colors)
-  function color(o, L, t, variant, phase, out) {
+  function color(o, L, out) {
     const [tr, v, b, fb, wb, ab] = o;
-    if (b) {
-      if (fb >= 2) {
-        const f = PAL.flameBase + PAL.flameAmp * Math.sin(2 * Math.PI * (t / PAL.flamePeriod + phase));
-        for (let j = 0; j < 3; j++) out[j] = Math.floor(FIRE_C[j] + f * (INK_C[j] - FIRE_C[j]) + 0.5);
-      } else for (let j = 0; j < 3; j++) out[j] = PAL.ember[j];
+    if (b) { // one colour per fire bucket (palette.FIRE_BY_BUCKET)
+      const c = fb >= 3 ? PAL.flameHot : fb === 2 ? PAL.fire : PAL.ember;
+      for (let j = 0; j < 3; j++) out[j] = c[j];
       return out;
     }
     let c;
-    if (tr === WATER) c = variant ? PAL.waterVariant : PAL.water;
+    if (tr === WATER) c = PAL.water;
     else if (tr === ROCK) c = PAL.rock;
-    else if (v > 0) c = variant ? PAL.vegVariant[v] : PAL.veg[v];
+    else if (v > 0) c = PAL.veg[v];
     else c = PAL.ash[ab];
     const f = tr === GROUND ? PAL.wetMix * 85 * wb / 255 : 0;
     const k = PAL.nightMin + (1 - PAL.nightMin) * L;
@@ -430,7 +415,7 @@ const WF = (() => {
   }
 
   return {
-    P, key, uniform, textures, gapPx, threshold, DEFAULTS, startStep, fireMax, GROUND, WATER, ROCK,
+    P, key, uniform, gapPx, threshold, DEFAULTS, startStep, fireMax, GROUND, WATER, ROCK,
     generateTerrain, initialState, copyState, applyAction, step, light, forkStreams,
     A, DY, DX, cellObs, color, PAL,
   };

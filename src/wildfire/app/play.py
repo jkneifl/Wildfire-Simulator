@@ -16,7 +16,7 @@ from ..dynamics import light, step
 from ..metrics import global_stats
 from ..observe import agent_window, crop, grid
 from ..render import palette as P
-from ..render.topdown import colors, flame_phase, upscale, variant
+from ..render.topdown import colors, upscale
 from ..state import WorldState
 from ..terrain import initial_state
 
@@ -212,11 +212,6 @@ class Game:
         self.zoom = new
 
     # --- drawing ----------------------------------------------------------------------
-    def smooth_t(self) -> float:
-        """Step interpolated between simulation steps, for the flame shimmer."""
-        frac = 0.0 if self.paused else min(self.acc * SPEEDS[self.speed], 1.0)
-        return float(self.state.t) + frac
-
     def view_zoom(self) -> float:
         return self.zoom if self.god else AGENT_ZOOM
 
@@ -241,9 +236,7 @@ class Game:
         x0, y0 = math.floor(ox), math.floor(oy)
         w, h = math.ceil(MAP_W / z) + 2, math.ceil(MAP_H / z) + 2
         L = float(light(s.t, cfg.day_length))
-        var = variant(int(s.seed), y0, x0, h, w)
-        phase = flame_phase(int(s.seed), y0, x0, h, w)
-        c = colors(grid(s, y0, x0, h, w, cfg), L, self.smooth_t(), var, phase).astype(np.float64)
+        c = colors(grid(s, y0, x0, h, w, cfg), L).astype(np.float64)
         if not self.god:
             wy, wx, wh, ww = agent_window(s, cfg)
             yy, xx = np.indices((h, w))
@@ -251,7 +244,7 @@ class Game:
             outside = np.broadcast_to(np.array(P.FOG, np.float64), c.shape)
             if self.overlay:
                 mem = np.stack([crop(self.memory[..., i], y0, x0, h, w) for i in range(6)], -1)
-                m = colors(mem, L, self.smooth_t(), var, phase).astype(np.float64)
+                m = colors(mem, L).astype(np.float64)
                 m = np.repeat((m @ LUMA)[..., None], 3, axis=-1)  # grayscale
                 m = m + MEMORY_DIM * (np.array(P.GROUND) - m)  # dimmed towards the background
                 seen = crop(self.seen, y0, x0, h, w)[..., None]
@@ -284,9 +277,8 @@ class Game:
         s, cfg = self.state, self.cfg
         H, W = s.shape
         g = grid(s, 0, 0, H, W, cfg)
-        seed = int(s.seed)
         L = float(light(s.t, cfg.day_length))
-        c = colors(g, L, self.smooth_t(), variant(seed, 0, 0, H, W), flame_phase(seed, 0, 0, H, W))
+        c = colors(g, L)
         scale = MINIMAP / max(H, W)
         surf = pygame.transform.scale(to_surface(c), (round(W * scale), round(H * scale)))
         x, y = MAP_W - surf.get_width() - 8, MAP_H - surf.get_height() - 8
