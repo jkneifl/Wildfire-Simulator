@@ -15,6 +15,19 @@ NAMES = ("noop", "north", "east", "south", "west", "ignite", "water")
 DY = np.array([-1, 0, 1, 0])
 DX = np.array([0, 1, 0, -1])
 
+# Spray jet: SPRAY_LENGTH cells ahead of the agent, 2 * SPRAY_HALF_WIDTH + 1 cells wide.
+SPRAY_LENGTH, SPRAY_HALF_WIDTH = 6, 1
+
+
+def spray_offsets(facing: int) -> list[tuple[int, int]]:
+    """``(dy, dx)`` of the sprayed cells relative to the agent, for one facing direction."""
+    fy, fx = int(DY[facing]), int(DX[facing])
+    return [
+        (i * fy + j * fx, i * fx + j * fy)
+        for i in range(1, SPRAY_LENGTH + 1)
+        for j in range(-SPRAY_HALF_WIDTH, SPRAY_HALF_WIDTH + 1)
+    ]
+
 
 def apply_action(s: WorldState, action: np.ndarray, cfg: Config) -> WorldState:
     """Apply one action per world. ``s`` must be batched; returns a new state.
@@ -43,10 +56,11 @@ def apply_action(s: WorldState, action: np.ndarray, cfg: Config) -> WorldState:
     ign &= wet[idx, cy, cx] < cfg.wet_block
     fire[idx[ign], cy[ign], cx[ign]] = cfg.burn_base + cfg.burn_per_veg * veg_t[ign]
 
+    # spray: the jet in front of the agent (it passes over water and rock)
     spray = a == SPRAY
-    for oy in (-1, 0, 1):
-        for ox in (-1, 0, 1):
-            by, bx = ty + oy, tx + ox
+    for i in range(1, SPRAY_LENGTH + 1):
+        for j in range(-SPRAY_HALF_WIDTH, SPRAY_HALF_WIDTH + 1):
+            by, bx = ay + i * DY[facing] + j * DX[facing], ax + i * DX[facing] + j * DY[facing]
             m = spray & (by >= 0) & (by < h) & (bx >= 0) & (bx < w)
             fire[idx[m], by[m], bx[m]] = 0
             wet[idx[m], by[m], bx[m]] = 255

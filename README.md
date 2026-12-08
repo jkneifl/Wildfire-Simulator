@@ -354,8 +354,8 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
   to 0, so `veg > 0` implies no ash. Otherwise regrown forest would keep counting as ash.
 - **Lightning** follows the spec literally (no wetness condition).
 - **Actions.** A move sets the facing direction even when blocked. Watering works when the
-  target is outside the world (the in-world part of the 3 × 3 block is affected). Water is
-  unlimited (no tank). Initial facing is south.
+  jet leaves the world (the in-world part of the 6 × 3 jet is affected). The jet passes over
+  water and rock. Water is unlimited (no tank). Initial facing is south.
 - **Batches.** The same `step` handles `(H, W)` and `(n, H, W)`; scalars are int64 arrays with
   the batch shape. Terrain is replicated per world.
 - **Renderer uses only observable channels.** Colours come from `observe.grid` (terrain, veg,
