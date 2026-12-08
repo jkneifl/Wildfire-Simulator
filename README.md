@@ -184,7 +184,9 @@ of every cell's next state. Given the state, cells are independent, and each has
 (ignition, growth or seeding, the extra unit of stochastic drying), returned as next layers
 and probabilities of shape `(..., H, W, 8)`. `observe.transition_log_prob(tp, next_grid, cfg)`
 is the per-cell log-likelihood of an observed next grid, the lower bound for learned one-step
-models. `step` stays the reference; `test_transition_probs_match_forks` checks the two against
+models. `observe.class_probs(tp, cfg)` gives, per outcome, the probability of its observed next
+class (outcomes that look the same summed), and `observe.class_entropy(tp, cfg)` the per-cell
+entropy of the observed next class. `step` stays the reference; `test_transition_probs_match_forks` checks the two against
 2000 one-step forks per state (per cell, and pooled by predicted probability). Any change to
 the rules in `step` must be mirrored here.
 
