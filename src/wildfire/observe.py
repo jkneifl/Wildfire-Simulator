@@ -85,6 +85,31 @@ def transition_log_prob(tp: dict, next_grid: np.ndarray, cfg: Config) -> np.ndar
         return np.log((tp["prob"] * match).sum(-1))
 
 
+def _outcome_obs(tp: dict, cfg: Config) -> np.ndarray:
+    """Observable next ``(veg, fire, wet, ash)`` buckets of each outcome, ``(..., 8, 4)``."""
+    return np.stack(
+        [tp["veg"], fire_bucket(tp["fire"], cfg), wet_bucket(tp["wet"]),
+         ash_bucket(tp["ash_age"], cfg)],
+        -1,
+    )  # fmt: skip
+
+
+def class_probs(tp: dict, cfg: Config) -> np.ndarray:
+    """``p[..., j]``: probability of the observed next class of outcome ``j`` under
+    ``tp = dynamics.transition_probs(...)``, ``(..., H, W, 8)``: outcomes that look the same
+    (equal grid channels; terrain does not change) are summed. The class-level oracle."""
+    o = _outcome_obs(tp, cfg)
+    same = (o[..., :, None, :] == o[..., None, :, :]).all(-1)  # (..., 8, 8)
+    return (same * tp["prob"][..., None, :]).sum(-1)
+
+
+def class_entropy(tp: dict, cfg: Config) -> np.ndarray:
+    """Per-cell entropy (nats) of the observed next class, ``(..., H, W)``."""
+    p = tp["prob"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return -np.where(p > 0, p * np.log(class_probs(tp, cfg)), 0.0).sum(-1)
+
+
 def agent_window(s: WorldState, cfg: Config) -> tuple[int, int, int, int]:
     """``(y0, x0, h, w)`` of the agent's V x V window."""
     r = cfg.window // 2

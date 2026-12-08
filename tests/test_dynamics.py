@@ -3,7 +3,7 @@ import numpy as np
 from wildfire import actions as A
 from wildfire.dynamics import light, run, step, transition_probs
 from wildfire.env import fork
-from wildfire.observe import grid, transition_log_prob
+from wildfire.observe import class_entropy, class_probs, grid, transition_log_prob
 from wildfire.state import GROUND, ROCK, WATER, equal, stack
 from wildfire.terrain import initial_state
 
@@ -332,3 +332,29 @@ def test_transition_probs_match_forks(small):
         for i in range(20):
             lp = transition_log_prob(tp, grid(b[i], 0, 0, h, w, cfg), cfg)
             assert np.isfinite(lp).all() and (lp <= 1e-12).all()
+        # class level: p of an outcome's class is the likelihood of that outcome's next grid
+        pc = class_probs(tp, cfg)
+        for j in range(8):
+            nxt = np.stack([s.terrain] + [v[..., j] for v in _outcome_grid(tp, cfg)], -1)
+            with np.errstate(divide="ignore"):
+                lpj = transition_log_prob(tp, nxt, cfg)
+            ok = p[..., j] > 0
+            assert np.allclose(np.log(pc[..., j][ok]), lpj[ok], rtol=0, atol=1e-12)
+        ent = class_entropy(tp, cfg)
+        for y, x in zip(*np.nonzero(ent > 0.05)[:2]):  # brute force on a few random cells
+            classes = {}
+            for j in range(8):
+                key = tuple(int(v[y, x, j]) for v in _outcome_grid(tp, cfg))
+                classes[key] = classes.get(key, 0.0) + p[y, x, j]
+            q = np.array([v for v in classes.values() if v > 0])
+            assert np.isclose(ent[y, x], -(q * np.log(q)).sum(), atol=1e-12)
+            if y > 40:
+                break
+        assert (ent >= -1e-12).all() and (ent[p.max(-1) == 1] == 0).all()
+
+
+def _outcome_grid(tp, cfg):
+    from wildfire.observe import ash_bucket, fire_bucket, wet_bucket
+
+    return (tp["veg"], fire_bucket(tp["fire"], cfg), wet_bucket(tp["wet"]),
+            ash_bucket(tp["ash_age"], cfg))  # fmt: skip
