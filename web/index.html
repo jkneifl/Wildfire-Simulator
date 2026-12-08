@@ -202,7 +202,6 @@
       }
   }
   function setState(s) {
-    if (!g.tex || g.texSeed !== s.seed) { g.tex = WF.textures(s.seed, H, W); g.texSeed = s.seed; }
     g.state = s; g.memory.fill(0); g.seen.fill(0); g.heat = null; g.pending = null; g.held = [];
     remember();
   }
@@ -393,30 +392,28 @@ self.onmessage = (e) => {
   const col = [0, 0, 0];
   const PAL = WF.PAL, FOG = PAL.fog, css = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
   const MEMORY_DIM = 0.35, HEAT_MIX = 0.75; // as in app/play.py
-  const smoothT = () => g.state.t + (g.paused || g.forking ? 0 : Math.min(g.acc * SPEEDS[g.speed], 1));
   function draw() {
     const s = g.state, z = zoomVal(), [ox, oy] = origin();
     const x0 = Math.floor(ox), y0 = Math.floor(oy);
     const w = Math.ceil(CANVAS / z) + 2, h = Math.ceil(CANVAS / z) + 2;
     if (off.width !== w || off.height !== h) { off.width = w; off.height = h; }
     const img = octx.createImageData(w, h), d = img.data;
-    const L = WF.light(s.t, cfg.day_length), t = smoothT(), tex = g.tex;
+    const L = WF.light(s.t, cfg.day_length);
     const mem = new Uint8Array(6);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const y = y0 + j, x = x0 + i, p = (j * w + i) * 4;
       const inWorld = y >= 0 && y < H && x >= 0 && x < W, k = inWorld ? y * W + x : 0;
-      const va = inWorld ? tex.variant[k] : 0, ph = inWorld ? tex.phase[k] : 0;
       const inWin = Math.abs(y - s.ay) <= R && Math.abs(x - s.ax) <= R;
       if (g.god || inWin) {
         WF.cellObs(s, y, x, cfg, obs);
-        WF.color(obs, L, t, va, ph, col);
+        WF.color(obs, L, col);
         if (g.god && g.heat && inWorld) {
           const q = HEAT_MIX * g.heat[k];
           for (let c = 0; c < 3; c++) col[c] += q * (PAL.ink[c] - col[c]);
         }
       } else if (g.overlay && inWorld && g.seen[k]) {
         for (let c = 0; c < 6; c++) mem[c] = g.memory[k * 6 + c];
-        WF.color(mem, L, t, va, ph, col);
+        WF.color(mem, L, col);
         const luma = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]; // grayscale memory
         for (let c = 0; c < 3; c++) col[c] = luma + MEMORY_DIM * (PAL.ground[c] - luma);
       } else { col[0] = FOG[0]; col[1] = FOG[1]; col[2] = FOG[2]; }
@@ -454,10 +451,10 @@ self.onmessage = (e) => {
   function drawMinimap() {
     const s = g.state, size = 168, m = 10, x = CANVAS - size - m, y = CANVAS - size - m;
     if (miniFrame++ % 6 === 0) {
-      const img = mctx.createImageData(W, H), d = img.data, L = WF.light(s.t, cfg.day_length), t = smoothT();
+      const img = mctx.createImageData(W, H), d = img.data, L = WF.light(s.t, cfg.day_length);
       for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
         const k = yy * W + xx;
-        WF.cellObs(s, yy, xx, cfg, obs); WF.color(obs, L, t, g.tex.variant[k], g.tex.phase[k], col);
+        WF.cellObs(s, yy, xx, cfg, obs); WF.color(obs, L, col);
         const p = k * 4; d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = 255;
       }
       mctx.putImageData(img, 0, 0);

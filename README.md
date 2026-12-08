@@ -361,18 +361,17 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
   the batch shape. Terrain is replicated per world.
 - **Renderer uses only observable channels.** Colours come from `observe.grid` (terrain, veg,
   burning, fire/wet/ash buckets), so `obs["rgb"]` carries no more state than `obs["grid"]`.
-  The two per-cell textures depend only on the seed and the cell: the variant bit (purpose
-  `TERRAIN`, sub-counter 64) and the flame phase `u_xy` (purpose `FLICKER`, stream 0, step 0).
-  The flame changes over time only through `t`, so the image no longer depends on the stream.
+  **No per-cell texture (on request):** a cell's colour depends only on its observable
+  channels and the global light level, never on the seed, the stream, the position or time
+  within a step. Vegetation has one colour per growth stage and water one colour.
 - **Visual style** (`render/palette.py`). There are four base
   colours, and every other colour is a linear sRGB mix of them, rounded half up. Choices
   where the style sheet is open:
   - Wetness uses the observable bucket: the tint is `0.30 * 85 * bucket / 255`, standing for
     wet = 85 × bucket.
-  - The darker vegetation variant is `mix(GROUND, VEG[stage], 0.72)` of the rounded colour.
-    This reproduces all four table values; `mix(GROUND, ACCENT, 0.72 f)` gives green 77
-    instead of 76 (`#244C45`) at stage 4.
-  - Water uses the same per-cell variant bit as vegetation.
+  - **No fire flicker (deviates from SPEC 5, on request):** a burning cell's colour depends
+    only on its observable fire bucket: 1 ember `mix(GROUND, FIRE, 0.62)`, 2 `FIRE`,
+    3 `mix(FIRE, INK, 0.20)`. The image does not depend on time within a step.
   - Flames and embers are not wet-tinted and not dimmed at night. The SPEC 5 night factor
     `0.35 + 0.65 L` is still applied to all other cells.
   - The grid gap is inset `g // 2` on the left and top and the rest on the right and bottom,
@@ -390,10 +389,9 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
     | fresh ash | 0.15 | 0.24 |
     | ember | 0.50 | 0.62 |
     | vegetation, stages 1–4 | 0.20 / 0.28 / 0.37 / 0.46 | 0.34 / 0.48 / 0.63 / 0.78 |
-    | water / variant | `#1D4A63` / `#22556F` | `#2A6688` / `#307596` |
+    | water | `#1D4A63` | `#2A6688` |
 
-    The base colours, GROUND gaps and fog, the darker variant (0.72) and the flame are
-    unchanged.
+    The base colours, GROUND gaps and fog and the flame were unchanged by this.
   - **Wet tint stronger:** `WET_MIX` 0.30 → 0.65 (bucket 3 mixes 65 % towards `#5FA8D3`),
     so sprayed cells are clearly visible.
   - **Night floor raised (deviates from SPEC 5, on request):** brightness is

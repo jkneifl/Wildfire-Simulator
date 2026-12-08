@@ -5,6 +5,7 @@ import numpy as np
 from wildfire import actions as A
 from wildfire.render import palette as P
 from wildfire.render.topdown import gap_px, render
+from wildfire.state import WATER
 
 from .conftest import flat_state
 
@@ -48,41 +49,47 @@ def test_outside_world_is_rock_and_grid(small):
 def test_palette_matches_style_table():
     # style sheet structure with brightened mix fractions (README, Visual style)
     hexes = {
-        "BARE": "#293430", "ROCK": "#6B736F", "WATER": "#2A6688", "WATER_VARIANT": "#307596",
+        "BARE": "#293430", "ROCK": "#6B736F", "WATER": "#2A6688",
         "EMBER": "#965B2D", "ASH_FRESH": "#434D49",
     }  # fmt: skip
     for name, h in hexes.items():
         assert getattr(P, name) == P.hex_rgb(h), name
     assert P.ASH[1:] == (P.hex_rgb("#434D49"), P.hex_rgb("#36413D"), P.hex_rgb("#293430"))
     veg = ["#254E47", "#2E635A", "#377A6F", "#419184"]
-    dark = ["#1F3F3A", "#254F47", "#2C5F56", "#337065"]
     assert list(P.VEG[1:]) == [P.hex_rgb(h) for h in veg]
-    assert list(P.VEG_VARIANT[1:]) == [P.hex_rgb(h) for h in dark]
-    lo = P.mix(P.FIRE, P.INK, P.FLAME_BASE - P.FLAME_AMP)
-    hi = P.mix(P.FIRE, P.INK, P.FLAME_BASE + P.FLAME_AMP)
-    assert lo == P.hex_rgb("#E8833A") and hi == P.hex_rgb("#E8995D")
+    assert P.FIRE_BY_BUCKET[2:] == (P.hex_rgb("#E8833A"), P.hex_rgb("#E8995D"))
 
 
-def test_flame_ember_and_variants(small):
+def test_flame_ember_and_uniform_cells(small):
     cfg = small.replace(day_length=240)
     s = flat_state(cfg, veg=4, t=0)  # midnight
     s.fire[:, :32] = cfg.fire_max  # bucket 3: flame
     s.fire[:, 32:] = 1  # bucket 1: ember
     img = render(s, (0, 0, 64, 64), cfg, ppc=1).reshape(-1, 3).astype(int)
     flame, ember = img.reshape(64, 64, 3)[:, :32], img.reshape(64, 64, 3)[:, 32:]
-    lo, hi = np.array(P.hex_rgb("#E8833A")), np.array(P.hex_rgb("#E8995D"))
-    assert ((flame >= lo) & (flame <= hi)).all() and len(
-        np.unique(flame.reshape(-1, 3), axis=0)
-    ) > 3
+    assert (flame == P.FLAME_HOT).all()
     assert (ember == P.EMBER).all()  # burning cells are not dimmed at night
     s.fire[:] = 0
     day = flat_state(cfg, veg=2, t=120)
     cells = render(day, (0, 0, 64, 64), cfg, ppc=1).reshape(-1, 3)
-    share = (cells == P.VEG_VARIANT[2]).all(-1).mean()
-    assert (
-        abs(share - 0.5) < 0.05
-        and ((cells == P.VEG[2]).all(-1) | (cells == P.VEG_VARIANT[2]).all(-1)).all()
-    )
+    assert (cells == P.VEG[2]).all(-1).all()  # no per-cell texture
+    water = flat_state(cfg, veg=0, t=120)
+    water.terrain[:] = WATER
+    other_seed = flat_state(cfg, veg=2, t=120, seed=99)
+    assert (render(water, (0, 0, 64, 64), cfg, ppc=1) == P.WATER).all()
+    assert np.array_equal(render(other_seed, (0, 0, 64, 64), cfg, ppc=1), cells.reshape(64, 64, 3))
+
+
+def test_fire_colour_depends_only_on_bucket(small):
+    s = flat_state(small, veg=4)
+    s.fire[:, :20] = small.fire_max  # bucket 3
+    s.fire[:, 20:40] = 2 * small.fire_max // 3  # bucket 2
+    s.fire[:, 40:] = 1  # bucket 1
+    a = render(s, (0, 0, 64, 64), small, ppc=1)
+    s.t = s.t + 7  # no flicker: the same fire looks the same at another step
+    assert np.array_equal(a, render(s, (0, 0, 64, 64), small, ppc=1))
+    for sl, bucket in ((slice(0, 20), 3), (slice(20, 40), 2), (slice(40, 64), 1)):
+        assert (a[:, sl] == P.FIRE_BY_BUCKET[bucket]).all()
 
 
 def test_game_smoke(small, tmp_path, monkeypatch):

@@ -1,24 +1,19 @@
 """Pure NumPy top-down renderer (SPEC 5). Does not import pygame.
 
 Colours are computed from the observable channels only (``observe.grid``), so the image
-never carries more information than the grid observation. The two per-cell textures
-(vegetation/water variant, flame phase) are fixed per cell and depend only on the seed.
+never carries more information than the grid observation. A cell's colour depends only on
+its observable channels and the global light level: no per-cell texture, no flicker.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .. import rng
 from ..config import Config
 from ..dynamics import light
 from ..observe import grid
-from ..rng import Purpose
 from ..state import GROUND, ROCK, WATER, WorldState
 from . import palette as P
-
-# TERRAIN sub-counter for the variant texture; terrain.py uses 0..5 and 0..36 (noise fields).
-VARIANT_COUNTER = 64
 
 
 def _table(colors) -> np.ndarray:
@@ -26,50 +21,27 @@ def _table(colors) -> np.ndarray:
 
 
 VEG = _table(P.VEG)
-VEG_VARIANT = _table(P.VEG_VARIANT)
 ASH = _table(P.ASH)
-FIRE, INK, EMBER = _table(P.FIRE), _table(P.INK), _table(P.EMBER)
+FIRE = _table(P.FIRE_BY_BUCKET)
 
 
 def _round(c: np.ndarray) -> np.ndarray:
     return np.floor(c + 0.5)
 
 
-def variant(seed: int, y0: int, x0: int, h: int, w: int) -> np.ndarray:
-    """Fixed per-cell bit: darker vegetation / lighter water on half of the cells."""
-    y, x = np.indices((h, w))
-    return rng.uniform(int(seed), 0, VARIANT_COUNTER, Purpose.TERRAIN, y + y0, x + x0) < 0.5
-
-
-def flame_phase(seed: int, y0: int, x0: int, h: int, w: int) -> np.ndarray:
-    """Fixed per-cell uniform number ``u_xy`` of the flame shimmer."""
-    y, x = np.indices((h, w))
-    return rng.uniform(int(seed), 0, 0, Purpose.FLICKER, y + y0, x + x0)
-
-
-def colors(
-    g: np.ndarray, light_level: float, t: float, var: np.ndarray, phase: np.ndarray
-) -> np.ndarray:
-    """RGB ``(h, w, 3)`` uint8 from an observable grid ``(h, w, C)``.
-
-    ``t`` is the (possibly interpolated) step for the flame shimmer; ``var`` and ``phase`` come
-    from :func:`variant` and :func:`flame_phase` for the same cells.
-    """
+def colors(g: np.ndarray, light_level: float) -> np.ndarray:
+    """RGB ``(h, w, 3)`` uint8 from an observable grid ``(h, w, C)``."""
     terrain, veg, burning, fb, wb, ab = (g[..., i] for i in range(6))
     c = ASH[ab]  # ground: bare (bucket 0) or ash
-    c = np.where((veg > 0)[..., None], np.where(var[..., None], VEG_VARIANT[veg], VEG[veg]), c)
-    water = np.where(var[..., None], _table(P.WATER_VARIANT), _table(P.WATER))
-    c = np.where((terrain == WATER)[..., None], water, c)
+    c = np.where((veg > 0)[..., None], VEG[veg], c)
+    c = np.where((terrain == WATER)[..., None], _table(P.WATER), c)
     c = np.where((terrain == ROCK)[..., None], _table(P.ROCK), c)
     # wetness tint from the observable bucket (representative wet = 85 * bucket)
     f = (P.WET_MIX * 85 * wb / 255 * (terrain == GROUND))[..., None]
     c = _round(c + f * (_table(P.WET_TINT) - c))
     c = _round(c * (P.NIGHT_MIN + (1 - P.NIGHT_MIN) * light_level))
-    # burning cells stay bright: flame in buckets 2-3, ember in bucket 1
-    f = P.FLAME_BASE + P.FLAME_AMP * np.sin(2 * np.pi * (t / P.FLAME_PERIOD + phase))
-    flame = _round(FIRE + f[..., None] * (INK - FIRE))
-    fire = np.where((fb >= 2)[..., None], flame, EMBER)
-    return np.where((burning > 0)[..., None], fire, c).astype(np.uint8)
+    # burning cells stay bright: one colour per fire bucket
+    return np.where((burning > 0)[..., None], FIRE[fb], c).astype(np.uint8)
 
 
 def gap_px(ppc: int, force: bool = False) -> int:
@@ -98,21 +70,10 @@ def render(
     cfg: Config,
     ppc: int | None = None,
     grid_lines: bool | None = None,
-    t: float | None = None,
 ) -> np.ndarray:
-    """uint8 image ``(h * ppc, w * ppc, 3)`` of ``window = (y0, x0, h, w)``.
-
-    ``t`` defaults to the integer step (dataset frames); the game passes an interpolated one.
-    """
+    """uint8 image ``(h * ppc, w * ppc, 3)`` of ``window = (y0, x0, h, w)``."""
     y0, x0, h, w = window
     g = grid(s, y0, x0, h, w, cfg)
-    seed = int(s.seed)
-    c = colors(
-        g,
-        float(light(s.t, cfg.day_length)),
-        float(s.t) if t is None else t,
-        variant(seed, y0, x0, h, w),
-        flame_phase(seed, y0, x0, h, w),
-    )
+    c = colors(g, float(light(s.t, cfg.day_length)))
     ppc = cfg.pixels_per_cell if ppc is None else ppc
     return upscale(c, ppc, cfg.render_grid if grid_lines is None else grid_lines)
