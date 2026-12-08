@@ -86,7 +86,7 @@ const WF = (() => {
   const DEFAULTS = {
     height: 256, width: 256, day_length: 240, start_hour: 6.0, water_frac: 0.08, rock_frac: 0.04,
     v_max: 4, beta: 0.1, m_night: 0.5, wet_block: 128, burn_base: 3, burn_per_veg: 2,
-    p_lightning: 1e-6, p_grow: 0.01, p_seed: 0.002, regrow_delay: 120, dry_rate: 2.0,
+    p_lightning: 1e-6, p_grow: 0.01, p_seed: 0.002, regrow_delay: 120, dry_rate: 2.0, spray_shape: "disk",
     window: 33, pixels_per_cell: 4, tile: 16, snapshot_every: 50,
   };
   const pyRound = (v) => { // Python round(): half to even
@@ -231,7 +231,16 @@ const WF = (() => {
 
   // ---- actions (actions.py) -------------------------------------------------------------
   const DY = [-1, 0, 1, 0], DX = [0, 1, 0, -1];
-  const SPRAY_LENGTH = 6, SPRAY_HALF_WIDTH = 1; // spray jet (actions.py)
+  // spray footprints as [ahead, right] offsets from the agent (actions.py SPRAY_SHAPES)
+  const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+  const block = (r, d) => range(-r, r).flatMap((a) => range(-r, r).map((b) => [d + a, b]));
+  const disk = (r, d) => block(r, d).filter(([a, b]) => (a - d) ** 2 + b * b <= r * r + r);
+  const line = (k, half) => range(1, k).flatMap((a) => range(-half, half).map((b) => [a, b]));
+  const cone = (k, every) => range(1, k).flatMap((a) => { const h = Math.floor((a - 1) / every); return range(-h, h).map((b) => [a, b]); });
+  const SPRAY_SHAPES = {
+    disk: disk(2, 2), block3: block(1, 1), block5: block(2, 1), reach3: block(1, 3),
+    line: line(7, 0), jet: line(6, 1), cone: cone(5, 1), narrow_cone: cone(7, 2),
+  };
   const A = { NOOP: 0, N: 1, E: 2, S: 3, W: 4, IGNITE: 5, WATER: 6 };
 
   function applyAction(s, a, cfg) {
@@ -247,10 +256,10 @@ const WF = (() => {
       const i = ty * W + tx;
       if (s.veg[i] > 0 && fire[i] === 0 && wet[i] < cfg.wet_block) fire[i] = cfg.burn_base + cfg.burn_per_veg * s.veg[i];
     }
-    if (a === A.WATER) { // jet: SPRAY_LENGTH cells ahead, 2 * SPRAY_HALF_WIDTH + 1 wide (actions.py)
+    if (a === A.WATER) { // footprint cfg.spray_shape (actions.py)
       const fy = DY[facing], fx = DX[facing];
-      for (let i = 1; i <= SPRAY_LENGTH; i++) for (let j = -SPRAY_HALF_WIDTH; j <= SPRAY_HALF_WIDTH; j++) {
-        const by = ay + i * fy + j * fx, bx = ax + i * fx + j * fy;
+      for (const [ah, rt] of SPRAY_SHAPES[cfg.spray_shape]) {
+        const by = ay + ah * fy + rt * fx, bx = ax + ah * fx - rt * fy;
         if (by >= 0 && by < H && bx >= 0 && bx < W) { fire[by * W + bx] = 0; wet[by * W + bx] = 255; }
       }
     }
@@ -409,7 +418,7 @@ const WF = (() => {
   }
 
   return {
-    P, key, uniform, gapPx, threshold, DEFAULTS, startStep, fireMax, GROUND, WATER, ROCK,
+    P, key, uniform, gapPx, SPRAY_SHAPES, threshold, DEFAULTS, startStep, fireMax, GROUND, WATER, ROCK,
     generateTerrain, initialState, copyState, applyAction, step, light, forkStreams,
     A, DY, DX, cellObs, color, PAL,
   };

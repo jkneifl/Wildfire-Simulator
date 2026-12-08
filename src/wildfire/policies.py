@@ -230,9 +230,11 @@ class ExploreReturnAct(ExploreReturn):
 
 
 def fire_ahead(obs: dict, cfg: Config) -> bool:
-    """A visible burning cell inside the spray jet (what a spray would reach)."""
+    """A visible burning cell inside the spray footprint (what a spray would reach)."""
     r, g = cfg.window // 2, obs["grid"]
-    cells = [(r + dy, r + dx) for dy, dx in A.spray_offsets(int(obs["agent"]["facing"]))]
+    cells = [
+        (r + dy, r + dx) for dy, dx in A.spray_offsets(cfg.spray_shape, int(obs["agent"]["facing"]))
+    ]
     return any(0 <= y < cfg.window and 0 <= x < cfg.window and g[y, x, 2] for y, x in cells)
 
 

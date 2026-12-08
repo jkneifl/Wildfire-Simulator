@@ -117,6 +117,7 @@
         <div><dt>Step</dt><dd id="step">0</dd></div>
         <div><dt>Speed</dt><dd id="speed">10 /s</dd></div>
         <div><dt>Light L</dt><dd id="lightv">0.50</dd></div>
+        <div><dt>Spray</dt><dd id="spray">disk</dd></div>
       </dl>
       <div class="controls">
         <button id="b-view" aria-pressed="false">God view<kbd>Tab</kbd></button>
@@ -148,7 +149,7 @@
         <span><i style="background:#2A6688"></i>Water</span>
         <span><i style="background:#6B736F"></i>Rock</span>
       </div>
-      <p class="keys"><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> move · <kbd>F</kbd> ignite · <kbd>Space</kbd> spray a jet 6 cells ahead, 3 wide.
+      <p class="keys"><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> move · <kbd>F</kbd> ignite · <kbd>Space</kbd> spray water in front · <kbd>C</kbd> change the spray shape.
         In god view, scroll to zoom and drag to pan.</p>
     </aside>
   </main>
@@ -226,6 +227,12 @@
     clearTimeout(toastTimer); if (ms) toastTimer = setTimeout(() => (t.hidden = true), ms);
   }
 
+  function cycleSpray() { // next spray footprint (actions.py SPRAY_SHAPES)
+    const names = Object.keys(WF.SPRAY_SHAPES);
+    cfg.spray_shape = names[(names.indexOf(cfg.spray_shape) + 1) % names.length];
+    toast(`Spray: ${cfg.spray_shape} (${WF.SPRAY_SHAPES[cfg.spray_shape].length} cells)`, 1500);
+  }
+
   window.addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement) return;
     const c = e.code;
@@ -237,6 +244,7 @@
       KeyP: () => toggle("paused"), KeyN: () => g.paused && simStep(), KeyK: forkPreview,
       Equal: faster, NumpadAdd: faster, Minus: slower, NumpadSubtract: slower,
       KeyR: () => (e.shiftKey ? reset(g.seed) : reset(g.seed + 1)), F5: save, F9: load,
+      KeyC: cycleSpray,
       F2: () => toast("Recording is only in the Python version (F2 in wildfire.app.play)."),
     }[c];
     if (handled) { e.preventDefault(); handled(); }
@@ -468,6 +476,7 @@ self.onmessage = (e) => {
     $("day").textContent = `Day ${Math.floor(s.t / D) + 1}`;
     const L = WF.light(s.t, D);
     $("light").style.width = `${(L * 100).toFixed(1)}%`;
+    $("spray").textContent = cfg.spray_shape;
     $("lightv").textContent = L.toFixed(2);
     let fires = 0, ground = 0, veg = 0, ash = 0;
     for (let i = 0; i < N; i++) {

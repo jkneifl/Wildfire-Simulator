@@ -14,6 +14,7 @@ p_grow: 0.01
 p_seed: 0.002
 regrow_delay: 120
 dry_rate: 2.0
+spray_shape: disk
 window: 33
 pixels_per_cell: 4
 render_grid: false

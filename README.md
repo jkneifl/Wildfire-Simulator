@@ -354,8 +354,12 @@ Choices where the spec is ambiguous. Each keeps determinism and the observable/p
   to 0, so `veg > 0` implies no ash. Otherwise regrown forest would keep counting as ash.
 - **Lightning** follows the spec literally (no wetness condition).
 - **Actions.** A move sets the facing direction even when blocked. Watering works when the
-  jet leaves the world (the in-world part of the 6 × 3 jet is affected). The jet passes over
-  water and rock. Water is unlimited (no tank). Initial facing is south.
+  footprint leaves the world (its in-world part is affected). The footprint is the config
+  value `spray_shape` (`actions.SPRAY_SHAPES`): `disk` (default; radius 2 centred 2 ahead,
+  21 cells), `block3` (3 × 3 around the cell in front), `block5`, `reach3` (3 × 3 centred 3
+  ahead), `line` (7 ahead), `jet` (6 ahead, 3 wide), `cone` (90°, 5 ahead) and
+  `narrow_cone` (7 ahead). It passes over water and rock. `C` cycles the shape in the game
+  and the web version (not while recording). Water is unlimited (no tank). Initial facing is south.
 - **Batches.** The same `step` handles `(H, W)` and `(n, H, W)`; scalars are int64 arrays with
   the batch shape. Terrain is replicated per world.
 - **Renderer uses only observable channels.** Colours come from `observe.grid` (terrain, veg,

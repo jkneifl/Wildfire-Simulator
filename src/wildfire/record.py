@@ -213,6 +213,7 @@ def load_config(ep_dir: str | Path) -> tuple[Config, dict]:
     meta = json.loads((Path(ep_dir) / "meta.json").read_text())
     # episodes recorded before the water tank was removed still carry its keys
     cfg = {k: v for k, v in meta["config"].items() if k not in ("tank", "infinite_water")}
+    cfg.setdefault("spray_shape", "block3")  # older episodes sprayed the 3 x 3 block
     return Config.from_dict(cfg), meta
 
 

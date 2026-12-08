@@ -146,6 +146,9 @@ def test_replay_2000_steps(small, tmp_path):
     meta["config"].update(tank=20, infinite_water=False)  # recorded before the tank was removed
     (d / "meta.json").write_text(json.dumps(meta))
     assert load_config(d)[0] == cfg
+    del meta["config"]["spray_shape"]  # recorded before spray shapes existed: 3 x 3 block
+    (d / "meta.json").write_text(json.dumps(meta))
+    assert load_config(d)[0] == cfg.replace(spray_shape="block3")
     assert ep["obs_grid"].shape == (2001, cfg.window, cfg.window, len(CHANNELS))
     assert ep["tiles_seen"].shape == (2, 4, 4)
 

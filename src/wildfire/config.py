@@ -31,6 +31,7 @@ class Config:
     regrow_delay: int = 120
     dry_rate: float = 2.0
     # agent
+    spray_shape: str = "disk"  # footprint of the water action, see actions.SPRAY_SHAPES
     # observation and rendering
     window: int = 33
     pixels_per_cell: int = 4

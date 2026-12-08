@@ -128,6 +128,8 @@ class Game:
             self.pending = A.IGNITE
         elif k == pygame.K_SPACE:
             self.pending = A.SPRAY
+        elif k == pygame.K_c:
+            self.cycle_spray()
         elif k == pygame.K_TAB:
             self.god = not self.god
         elif k == pygame.K_g:
@@ -159,6 +161,16 @@ class Game:
             self.fork_preview()
         elif k == pygame.K_ESCAPE:
             self.running = False
+
+    def cycle_spray(self) -> None:
+        """Switch to the next spray footprint (a rule change, so not while recording)."""
+        if self.recorder is not None:
+            self.message = "stop recording (F2) to change the spray shape"
+            return
+        names = list(A.SPRAY_SHAPES)
+        shape = names[(names.index(self.cfg.spray_shape) + 1) % len(names)]
+        self.cfg = self.cfg.replace(spray_shape=shape)
+        self.message = f"spray {shape} ({len(A.SPRAY_SHAPES[shape])} cells)"
 
     def load(self, path: Path) -> None:
         if not path.exists():
@@ -312,6 +324,7 @@ class Game:
             f"speed {SPEEDS[self.speed]} steps/s  (actual {len(self.step_times)})",
             f"active fires {st['active_fires']}",
             f"burned {100 * st['burned_frac']:.1f} %   veg {100 * st['veg_density']:.1f} %",
+            f"spray {cfg.spray_shape}",
             f"seed {self.seed}  stream {int(s.stream)}",
             f"view {'god' if self.god else 'agent'}   overlay {'on' if self.overlay else 'off'}",
         ]
@@ -327,7 +340,7 @@ class Game:
             lines += ["", self.message]
         lines += [
             "",
-            "WASD/arrows move  F ignite  Space water",
+            "WASD/arrows move  F ignite  Space water  C spray shape",
             "Tab view  G last-seen  M minimap",
             "I inspector  P pause  N step  +/- speed",
             "R new seed  Shift+R same seed",

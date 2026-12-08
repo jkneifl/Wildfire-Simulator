@@ -97,7 +97,7 @@ def test_ignition_burn_time(small):
 
 
 def test_water_extinguishes_and_wet_cells_do_not_ignite(small):
-    cfg = small.replace(beta=1.0, p_lightning=0.0, m_night=1.0)
+    cfg = small.replace(beta=1.0, p_lightning=0.0, m_night=1.0, spray_shape="jet")
     s = flat_state(cfg, veg=4, facing=1)
     y, x = int(s.ay), int(s.ax) + 1
     s.fire[y - 1 : y + 2, x : x + 6] = 9  # the 6 x 3 jet east of the agent
@@ -216,25 +216,36 @@ def test_facing_spray_and_blocked_moves(small):
     assert (int(s.ax), int(s.ay), int(s.facing)) == (x - 1, y, 0)
 
 
-def test_spray_jet_footprint(small):
+def test_spray_shapes(small):
+    sizes = {"disk": 21, "block3": 9, "block5": 25, "reach3": 9, "line": 7, "jet": 18}
+    sizes |= {"cone": 25, "narrow_cone": 25}
+    assert {k: len(set(v)) for k, v in A.SPRAY_SHAPES.items()} == sizes
+    # default disk, facing north: rows = cells ahead 4..0, columns = right -2..2
+    disk = ["01110", "11111", "11111", "11111", "01110"]
+    assert {
+        (4 - r, c - 2) for r, row in enumerate(disk) for c, v in enumerate(row) if v == "1"
+    } == set(A.SPRAY_SHAPES["disk"])
     cfg = small.replace(p_lightning=0.0, beta=0.0)
     s = flat_state(cfg, veg=2)
     y, x = int(s.ay), int(s.ax)
-    s.terrain[y - 3, x] = WATER  # the jet passes over water
+    s.terrain[y - 3, x] = WATER  # the spray passes over water
     s.fire[:] = 5
-    jets = {  # facing -> (rows, cols) of the 6 x 3 jet
-        0: (slice(y - 6, y), slice(x - 1, x + 2)),
-        1: (slice(y - 1, y + 2), slice(x + 1, x + 7)),
-        2: (slice(y + 1, y + 7), slice(x - 1, x + 2)),
-        3: (slice(y - 1, y + 2), slice(x - 6, x)),
-    }
-    for f, cells in jets.items():
-        s.facing = np.asarray(f, np.int64)
-        out = A.apply_action(stack([s]), A.SPRAY, cfg)[0]
-        jet = np.zeros(s.shape, bool)
-        jet[cells] = True
-        assert ((out.wet == 255) == jet).all() and (out.fire[jet] == 0).all()
-        assert (out.fire[~jet] == 5).all()
+    for shape in A.SPRAY_SHAPES:
+        c = cfg.replace(spray_shape=shape)
+        for f in range(4):
+            s.facing = np.asarray(f, np.int64)
+            out = A.apply_action(stack([s]), A.SPRAY, c)[0]
+            mask = np.zeros(s.shape, bool)
+            for dy, dx in A.spray_offsets(shape, f):
+                mask[y + dy, x + dx] = True
+            assert ((out.wet == 255) == mask).all() and (out.fire[mask] == 0).all()
+            assert (out.fire[~mask] == 5).all()
+    # rotation: the jet facing east covers the 6 x 3 cells east of the agent
+    east = np.zeros(s.shape, bool)
+    east[y - 1 : y + 2, x + 1 : x + 7] = True
+    s.facing = np.asarray(1, np.int64)
+    out = A.apply_action(stack([s]), A.SPRAY, cfg.replace(spray_shape="jet"))[0]
+    assert ((out.wet == 255) == east).all()
 
 
 def test_world_edge_is_rock(small):
